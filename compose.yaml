@@ -16,8 +16,8 @@ x-agent: &agent
   depends_on: [coordinator, collector]
   environment: &agent-env
     ALLOW_INSECURE: "1"
-    POOL_SLOTS: ${POOL_SLOTS:-65536}
-    SLOT_BYTES: ${SLOT_BYTES:-2048}
+    POOL_SLOTS: ${POOL_SLOTS:-24576}
+    SLOT_BYTES: ${SLOT_BYTES:-512}
     GOMEMLIMIT: 256MiB
     GOMAXPROCS: 2
 

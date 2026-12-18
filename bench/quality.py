@@ -4,6 +4,7 @@ import concurrent.futures
 import contextlib
 import json
 import math
+import os
 import statistics
 import subprocess
 import sys
@@ -92,20 +93,23 @@ def retention():
         "-duration",
         "16s",
     ]
+    age = float(os.environ.get("RECALL_SECONDS", "5"))
+    assert 0 < age <= 12, "select a delay inside the sustained 16s load"
     old = states()
     with subprocess.Popen(cmd, stdout=subprocess.PIPE) as proc:
         wait(lambda: states()[0]["Records"] > old[0]["Records"] + 500)
         tid = request("normal")
         start = time.monotonic()
-        time.sleep(10)
+        time.sleep(age)
         assert proc.poll() is None
         assert not lookup(tid)
-        at10 = states()
+        before_trigger = states()
         assert all(
-            b["Exported"] == a["Exported"] for a, b in zip(old, at10, strict=True)
+            b["Exported"] == a["Exported"]
+            for a, b in zip(old, before_trigger, strict=True)
         ), (
             old,
-            at10,
+            before_trigger,
         )
         assert get(f"{GATEWAY}/collect/{tid}", True)["published"]
         elapsed = time.monotonic() - start
@@ -118,7 +122,14 @@ def retention():
         b["Dropped"] == a["Dropped"] and b["Failed"] == a["Failed"]
         for a, b in zip(old, latest, strict=True)
     )
-    return {"age_s": elapsed, "load": output, "states": latest}
+    return {
+        "age_s": elapsed,
+        "load": output,
+        "evictions": [
+            b["Evicted"] - a["Evicted"] for a, b in zip(old, latest, strict=True)
+        ],
+        "states": latest,
+    }
 
 
 if __name__ == "__main__":

@@ -26,8 +26,8 @@ on startup. Multiple Python workers connect over a private Unix socket.
 
 The [local socket protocol](abi.md) uses length-prefixed frames and a
 bounded receiver queue. The Python client drops on backpressure. Only
-Go owns the trace storage. The default agent has 65,536 × 2 KiB slots.
-The Go soft memory limit includes that 128 MiB payload pool.
+Go owns the trace storage. The default agent has 24,576 × 512 B slots.
+The Go soft memory limit includes that 12 MiB payload pool.
 
 Wrap the existing OTel sampler. Preserve sampled decisions and turn drops
 into RECORD_ONLY at every participating hop. Record completed spans via a
@@ -86,3 +86,19 @@ restricted network access.
   kubeconfig isolation, load images into a dedicated kind cluster, test
   replica routing and repeat demo assertions. Provide start, inspect,
   rerun and teardown commands.
+
+## Revised deployment constraints
+
+The original protocol above remains the baseline for comparison. The
+current client ships as a pure Python wheel, with standard prebuilt
+dependencies and no GC tuning. Both Go services build with CGO disabled.
+No application compiler or privileged container is required.
+
+The revised retention budget allows evicting unselected traces before
+10 seconds. The compact pool keeps 100% local recording and reserves
+20% of its slots for bursts and protected traces. A two-span request that
+uses two slots at 1,300 requests/s yields roughly 7.6 seconds of history
+(24,576 × 0.8 ÷ 2 ÷ 1,300). Fragmentation, load and triggers change that
+window. The 30-second trigger TTL controls late arrivals after selection.
+It cannot recover records already evicted. Check five-second recovery
+under load and run the age sweep separately to observe the cutoff.

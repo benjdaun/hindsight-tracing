@@ -8,7 +8,10 @@ exception is handled locally, yet all five spans appear together in Jaeger.
 ## Run it
 
 From this directory, use Docker Desktop with Linux containers, Make and
-Python 3.12. The builds install their own dependencies.
+Python 3.12. The builds install their own dependencies. The Hindsight
+wheel contains only Python. Docker installs third-party wheels, including
+compiled dependencies, from the package index. Go builds with CGO disabled.
+No custom native code or Python GC tuning is required.
 
 ```sh
 make demo       # Build, start Compose and verify 12 complete Jaeger graphs
@@ -105,24 +108,21 @@ propagation. Use the standard processor for existing OpenTelemetry APIs.
 With Go 1.26 and uv, run `make install`, `make test` and
 `make lint`. With Docker running, `make resilience` deliberately stops and
 restarts selected demo services. `make quality` checks control latency,
-100 complete graphs and 10-second recall under load. `make bench` compares
+100 complete graphs and 5-second recall under load. `make bench` compares
 1% head sampling against tracing disabled and writes to `.local/benchmark*`.
 Run `make demo` afterwards to return to the 0% demo policy.
 
-See the [performance guide](docs/performance.md) for bottlenecks, implementation
-changes and reproduction steps. These [runs](bench/results) predate Grafana. With 16
-clients and a 10 ms simulated lookup, the tuned five-pair run passed both
-5% gates. The [longer confirmation](bench/results/05-notes.md) measured
-0.99% throughput loss and 6.92% higher p99, missing the latency target.
-Zero-delay throughput loss was [41.21%](bench/results/04-notes.md) and
-[51.16% on repeat](bench/results/05-confirm-stress.jsonl). The [quality run](bench/results/04-quality.json) averaged
-0.545 µs per packed raw event and 1.357 ms p99 to acknowledge protection.
-Those are different measurements from end-to-end request time.
+See the [performance guide](docs/performance.md) for measured costs,
+[raw results](bench/results) and the effect of socket batching.
+With synthetic traffic paused and the demo at 0% head sampling, run
+`python3.12 bench/recall.py` for a recovery sweep from 1 to 12 seconds.
+To try a larger history, run
+`POOL_SLOTS=65536 SLOT_BYTES=2048 RECALL_SECONDS=10 make quality`.
 
 ## Boundaries
 
 Up to 64 connected worker threads per sidecar. Each agent defaults
-to 65,536 × 2 KiB slots. A missing or full agent can drop records without
+to 24,576 × 512 B slots. A missing or full agent can drop records without
 waiting for capacity. Collection is best effort. Eviction, a missed
 response breadcrumb, pod replacement or exporter failure can leave gaps.
 Retention is load-dependent. Trigger state lasts 30 seconds. Jaeger uses
