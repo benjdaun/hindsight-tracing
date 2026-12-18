@@ -25,7 +25,7 @@ x-app: &app
   image: hindsight-app:dev
   pull_policy: never
   environment: &app-env
-    GC_TUNE: ${GC_TUNE:-0}
+    GC_TUNE: ${GC_TUNE:-1}
     HEAD_RATE: ${HEAD_RATE:-0}
     SLOW_MS: "150"
 

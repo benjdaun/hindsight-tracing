@@ -1,0 +1,152 @@
+{
+  "gateway": {
+    "gc": [
+      {
+        "collections": 0,
+        "total_ns": 0,
+        "max_ns": 0,
+        "over_1ms": 0
+      },
+      {
+        "collections": 0,
+        "total_ns": 0,
+        "max_ns": 0,
+        "over_1ms": 0
+      },
+      {
+        "collections": 0,
+        "total_ns": 0,
+        "max_ns": 0,
+        "over_1ms": 0
+      }
+    ],
+    "failures": 0,
+    "unavailable": 0,
+    "tracing": true
+  },
+  "orders": {
+    "gc": [
+      {
+        "collections": 0,
+        "total_ns": 0,
+        "max_ns": 0,
+        "over_1ms": 0
+      },
+      {
+        "collections": 0,
+        "total_ns": 0,
+        "max_ns": 0,
+        "over_1ms": 0
+      },
+      {
+        "collections": 0,
+        "total_ns": 0,
+        "max_ns": 0,
+        "over_1ms": 0
+      }
+    ],
+    "failures": 0,
+    "unavailable": 0,
+    "tracing": true
+  },
+  "inventory": {
+    "gc": [
+      {
+        "collections": 0,
+        "total_ns": 0,
+        "max_ns": 0,
+        "over_1ms": 0
+      },
+      {
+        "collections": 0,
+        "total_ns": 0,
+        "max_ns": 0,
+        "over_1ms": 0
+      },
+      {
+        "collections": 0,
+        "total_ns": 0,
+        "max_ns": 0,
+        "over_1ms": 0
+      }
+    ],
+    "failures": 0,
+    "unavailable": 0,
+    "tracing": true
+  },
+  "plain-gateway": {
+    "gc": [
+      {
+        "collections": 0,
+        "total_ns": 0,
+        "max_ns": 0,
+        "over_1ms": 0
+      },
+      {
+        "collections": 0,
+        "total_ns": 0,
+        "max_ns": 0,
+        "over_1ms": 0
+      },
+      {
+        "collections": 0,
+        "total_ns": 0,
+        "max_ns": 0,
+        "over_1ms": 0
+      }
+    ],
+    "failures": 0,
+    "unavailable": 0,
+    "tracing": false
+  },
+  "plain-orders": {
+    "gc": [
+      {
+        "collections": 0,
+        "total_ns": 0,
+        "max_ns": 0,
+        "over_1ms": 0
+      },
+      {
+        "collections": 0,
+        "total_ns": 0,
+        "max_ns": 0,
+        "over_1ms": 0
+      },
+      {
+        "collections": 0,
+        "total_ns": 0,
+        "max_ns": 0,
+        "over_1ms": 0
+      }
+    ],
+    "failures": 0,
+    "unavailable": 0,
+    "tracing": false
+  },
+  "plain-inventory": {
+    "gc": [
+      {
+        "collections": 0,
+        "total_ns": 0,
+        "max_ns": 0,
+        "over_1ms": 0
+      },
+      {
+        "collections": 0,
+        "total_ns": 0,
+        "max_ns": 0,
+        "over_1ms": 0
+      },
+      {
+        "collections": 0,
+        "total_ns": 0,
+        "max_ns": 0,
+        "over_1ms": 0
+      }
+    ],
+    "failures": 0,
+    "unavailable": 0,
+    "tracing": false
+  }
+}

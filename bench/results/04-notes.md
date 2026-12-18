@@ -1,0 +1,16 @@
+# Iteration 4 · CPython 3.12 heap policy
+
+With default collection thresholds the 10 s diagnostic pair plus warmups
+saw 27 generation-2 collections across the traced apps and 20 across
+the controls. The maximum traced generation-2 pause was 13.71 ms.
+
+The demo calls gc.collect and gc.freeze once after imports and sets
+thresholds to (10000, 10, 10) for both traced and disabled variants.
+Garbage collection stays enabled. This is an application setting, never
+applied by the SDK. All six workers recorded zero collections in the
+primary comparison. Memory use and pause distribution should be checked
+again under different allocation patterns. Use GC_TUNE=0 to opt out.
+
+The five-pair comparison passed at 1,296.6 vs 1,293.4 req/s and p99
+14.78 vs 16.25 ms. The observed improvement fits host variance. Do not
+infer that tracing makes the app faster. Retain a longer confirmation run.

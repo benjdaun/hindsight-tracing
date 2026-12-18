@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 export HEAD_RATE=0.01 GC_TUNE=0
 docker compose build gateway
 docker compose --profile bench up -d
-python3 - <<'PY'
+python3.12 - <<'PY'
 import sys
 sys.path.insert(0,"tests")
 from demo import wait,ready
