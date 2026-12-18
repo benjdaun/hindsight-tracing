@@ -105,3 +105,25 @@ def test_async_batch_and_trigger_order(path):
         assert len(frames) == 3 and frames[2].endswith(b"end")
 
     asyncio.run(run())
+
+
+def test_variable_width_rollover_and_large_event():
+    from hindsight.pool import PACKED, Writer
+
+    records = []
+
+    class Sink:
+        def publish(self, tid, kind, data, extra=b""):
+            records.append((kind, bytes(data)))
+            return True
+
+    writer = Writer(Sink(), b"a" * 16)
+    assert writer.append(b"a", b"")
+    assert writer.append(b"bc", b"")
+    assert writer.append(b"d" * 8172, b"")
+    assert writer.append(b"e" * 8193, b"")
+    assert writer.flush()
+    assert [r[0] for r in records] == [PACKED, PACKED, RAW]
+    assert len(records[0][1]) == 43 and records[0][1].endswith(b"bc")
+    assert len(records[1][1]) == 8192
+    assert records[2][1] == b"e" * 8193

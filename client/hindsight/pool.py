@@ -13,6 +13,7 @@ RAW, OTLP, BREADCRUMB, TRIGGER, PACKED, SPAN = range(1, 7)
 _header = struct.Struct("<I16sB32s")
 _event = struct.Struct("<IQ8s")
 _BATCH_BYTES = 16384
+_RAW_BYTES = 8192
 _process = object()
 
 
@@ -105,7 +106,7 @@ class Pool(threading.local):
             self.unavailable += 1
             return False
         frame = _header.pack(len(data), trace_id, kind, extra) + data
-        if self._loop is None:
+        if self._loop is None or (not self._batch and kind in (PACKED, RAW, TRIGGER)):
             return self._send(frame, 1)
 
         # Triggers and raw flushes must never wait for a callback or
@@ -139,10 +140,11 @@ class Pool(threading.local):
 
 
 class Writer:
-    __slots__ = ("pool", "tid", "data")
+    __slots__ = ("pool", "tid", "data", "layout")
 
     def __init__(self, pool, tid):
         self.pool, self.tid, self.data = pool, tid, bytearray()
+        self.layout = None
 
     def flush(self):
         if not self.data:
@@ -155,13 +157,20 @@ class Writer:
         n = len(payload)
         if parent and len(parent) != 8:
             raise ValueError("expected an 8-byte parent")
-        if len(self.data) + 20 + n > 2048:
+        if len(self.data) + 20 + n > _RAW_BYTES:
             if not self.flush():
                 return False
-            if n + 20 > 2048:
+            if n + 20 > _RAW_BYTES:
                 return self.pool.publish(
                     self.tid, RAW, payload, struct.pack("<Q8s", time.time_ns(), parent)
                 )
-        self.data.extend(_event.pack(n, time.time_ns(), parent))
-        self.data.extend(payload)
+        # Most tracepoints in a loop share one payload width. Pack header
+        # and body together without retaining a cache of arbitrary sizes.
+        if self.layout is None:
+            self.layout = struct.Struct(f"<IQ8s{n}s")
+        if self.layout.size == n + 20 and isinstance(payload, bytes):
+            self.data.extend(self.layout.pack(n, time.time_ns(), parent, payload))
+        else:
+            self.data.extend(_event.pack(n, time.time_ns(), parent))
+            self.data.extend(payload)
         return True

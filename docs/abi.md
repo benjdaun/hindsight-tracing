@@ -42,7 +42,7 @@ breadcrumbs means accepted locally. A crash before the callback can
 lose queued records. Check the drop counter for failed sends. A short
 send conservatively counts all frames in that write as potentially lost.
 
-The raw writer batches up to 2 KiB per request and flushes on rollover,
+The raw writer batches up to 8 KiB per request and flushes on rollover,
 local trigger, explicit flush or request end. A crash can lose an open batch.
 Larger events use kind 1. The full OTel processor publishes each ended span.
 
