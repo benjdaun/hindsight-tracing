@@ -1,7 +1,6 @@
 """Use this processor as the only export path. No per-span network I/O."""
 
 from opentelemetry.context import Context
-from opentelemetry.exporter.otlp.proto.common.trace_encoder import encode_spans
 from opentelemetry.propagators.textmap import (
     TextMapPropagator,
     default_getter,
@@ -12,6 +11,7 @@ from opentelemetry.sdk.trace.sampling import Decision, Sampler, SamplingResult
 from opentelemetry.trace import StatusCode, get_current_span
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
+from .encoding import Encoder
 from .pool import OTLP
 
 
@@ -48,6 +48,7 @@ class HindsightSampler(Sampler):
 class HindsightSpanProcessor(SpanProcessor):
     def __init__(self, client, slow_ms=0):
         self.client = client
+        self.encoder = Encoder()
         self.slow_ns = int(slow_ms * 1e6)
         self.failures = 0
 
@@ -60,7 +61,7 @@ class HindsightSpanProcessor(SpanProcessor):
     def on_end(self, span):
         try:
             tid = span.context.trace_id.to_bytes(16)
-            data = encode_spans((span,)).SerializeToString()
+            data = self.encoder.encode(span)
             self.client.pool.publish(tid, OTLP, data)
             if span.status.status_code == StatusCode.ERROR or any(
                 event.name == "exception" for event in span.events
