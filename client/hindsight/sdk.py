@@ -1,9 +1,9 @@
 """Request-scoped Hindsight API. Call begin/end at service boundaries."""
 
+import os
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-import os
 
 from .pool import BREADCRUMB, RAW, TRIGGER, Pool
 
@@ -40,9 +40,14 @@ class Client:
         finally:
             self.end(token)
 
-    def tracepoint(self, payload: bytes):
+    def tracepoint(self, payload: bytes, parent: bytes = b""):
         request = self.current
-        return bool(request and self.pool.publish(request.trace_id, RAW, payload))
+        return bool(
+            request
+            and self.pool.publish(
+                request.trace_id, RAW, payload, b"\0" * 8 + parent if parent else b""
+            )
+        )
 
     def breadcrumb(self, identity: bytes, trace_id=None):
         tid = trace_id or (self.current and self.current.trace_id)

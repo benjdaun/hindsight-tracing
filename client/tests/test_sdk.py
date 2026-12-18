@@ -1,20 +1,20 @@
 import asyncio
+
 import pytest
+from hindsight import Client
+from hindsight.detectors import Category, Percentile, TriggerSet
+from hindsight.otel import HindsightPropagator, HindsightSampler, HindsightSpanProcessor
+from hindsight.pool import BREADCRUMB, OTLP, RAW, TRIGGER
+from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
+    ExportTraceServiceRequest,
+)
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.sampling import (
     ALWAYS_OFF,
     ALWAYS_ON,
-    ParentBased,
     Decision,
+    ParentBased,
 )
-from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
-    ExportTraceServiceRequest,
-)
-
-from hindsight import Client
-from hindsight.pool import BREADCRUMB, OTLP, RAW, TRIGGER
-from hindsight.otel import HindsightSampler, HindsightSpanProcessor, HindsightPropagator
-from hindsight.detectors import TriggerSet, Category, Percentile
 
 
 class Fake:
@@ -48,9 +48,8 @@ def test_head_and_retroactive():
         .spans[0]
     )
     assert span.attributes[0].value.bool_value
-    with pytest.raises(ValueError):
-        with t.start_as_current_span("failed"):
-            raise ValueError("expected")
+    with pytest.raises(ValueError), t.start_as_current_span("failed"):
+        raise ValueError("expected")
     assert c.pool.records[-1][3] == b"exception"
     with provider(c, ALWAYS_ON).start_as_current_span("head"):
         assert c.pool.records[-1][3] == b"head"

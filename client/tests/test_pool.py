@@ -1,5 +1,6 @@
 import struct
-from hindsight.pool import Pool, RAW
+
+from hindsight.pool import RAW, Pool
 
 
 def mapping(path, generation):

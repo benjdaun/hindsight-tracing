@@ -68,7 +68,7 @@ class HindsightSpanProcessor(SpanProcessor):
                 self.client.trigger("exception", tid)
             elif self.slow_ns and span.end_time - span.start_time >= self.slow_ns:
                 self.client.trigger("slow", tid)
-        except Exception:
+        except Exception:  # noqa: BLE001 - isolate third-party serializers
             # A malformed attribute or unavailable sidecar must not change
             # the result of user code running inside an OTel context manager.
             self.failures += 1

@@ -1,0 +1,94 @@
+name: hindsight
+x-memory: &memory
+  driver: local
+  driver_opts:
+    type: tmpfs
+    device: tmpfs
+    o: size=256m,uid=10001,gid=10001,mode=0770
+volumes:
+  gateway-pool: *memory
+  orders-pool: *memory
+  inventory-pool: *memory
+
+x-agent: &agent
+  image: hindsight-control:dev
+  pull_policy: never
+  depends_on: [coordinator, collector]
+  environment: &agent-env
+    ALLOW_INSECURE: "1"
+    POOL_SLOTS: ${POOL_SLOTS:-4096}
+    SLOT_BYTES: ${SLOT_BYTES:-32768}
+    GOMEMLIMIT: 128MiB
+    GOMAXPROCS: 2
+
+x-app: &app
+  image: hindsight-app:dev
+  pull_policy: never
+  environment: &app-env
+    HEAD_RATE: ${HEAD_RATE:-0}
+    SLOW_MS: "150"
+
+services:
+  jaeger:
+    image: jaegertracing/all-in-one:1.76.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      MEMORY_MAX_TRACES: 10000
+    ports: ["127.0.0.1:16686:16686"]
+  collector:
+    image: otel/opentelemetry-collector:0.123.0
+    volumes: ["./deploy/collector.yaml:/etc/otelcol/config.yaml:ro"]
+    depends_on: [jaeger]
+  coordinator:
+    image: hindsight-control:dev
+    build: {context: ., dockerfile: deploy/Go.Dockerfile}
+    entrypoint: /coordinator
+    environment: {ALLOW_INSECURE: "1", OBSERVATIONS: "1", GOMAXPROCS: 2}
+    ports: ["127.0.0.1:19090:9090"]
+  gateway-agent:
+    <<: *agent
+    environment: {<<: *agent-env, SERVICE_NAME: gateway}
+    volumes: ["gateway-pool:/run/hindsight"]
+    ports: ["127.0.0.1:19091:9090"]
+  orders-agent:
+    <<: *agent
+    environment: {<<: *agent-env, SERVICE_NAME: orders}
+    volumes: ["orders-pool:/run/hindsight"]
+    ports: ["127.0.0.1:19092:9090"]
+  inventory-agent:
+    <<: *agent
+    environment: {<<: *agent-env, SERVICE_NAME: inventory}
+    volumes: ["inventory-pool:/run/hindsight"]
+    ports: ["127.0.0.1:19093:9090"]
+  gateway:
+    <<: *app
+    build: {context: ., dockerfile: deploy/Python.Dockerfile}
+    environment: {<<: *app-env, SERVICE_NAME: gateway, DOWNSTREAM: "http://orders:8000"}
+    volumes: ["gateway-pool:/run/hindsight"]
+    depends_on: [gateway-agent, orders]
+    ports: ["127.0.0.1:18000:8000"]
+  orders:
+    <<: *app
+    environment: {<<: *app-env, SERVICE_NAME: orders, DOWNSTREAM: "http://inventory:8000"}
+    volumes: ["orders-pool:/run/hindsight"]
+    depends_on: [orders-agent, inventory]
+  inventory:
+    <<: *app
+    environment: {<<: *app-env, SERVICE_NAME: inventory}
+    volumes: ["inventory-pool:/run/hindsight"]
+    depends_on: [inventory-agent]
+
+  plain-gateway:
+    <<: *app
+    profiles: [bench]
+    environment: {SERVICE_NAME: gateway, TRACING: "0", DOWNSTREAM: "http://plain-orders:8000"}
+    depends_on: [plain-orders]
+  plain-orders:
+    <<: *app
+    profiles: [bench]
+    environment: {SERVICE_NAME: orders, TRACING: "0", DOWNSTREAM: "http://plain-inventory:8000"}
+    depends_on: [plain-inventory]
+  plain-inventory:
+    <<: *app
+    profiles: [bench]
+    environment: {SERVICE_NAME: inventory, TRACING: "0"}
