@@ -85,9 +85,7 @@ main { max-width: 1220px; }
   color: #d8e3f2; background: #151c28; border-radius: 3px; padding: 1px 4px;
   white-space: nowrap; font-size: .78rem; font-weight: 620;
 }
-.vertex.on i { background: #243b53; color: #a6d1ff; box-shadow: 0 0 0 5px #79b8ff29, 0 0 16px #79b8ff40; }
-.topology.anomaly .vertex.on i { background: #512d37; color: #ffab9d; box-shadow: 0 0 0 5px #ff897f33, 0 0 19px #ff897f66; }
-.topology.anomaly .vertex.on span { color: #ffb8ac; }
+.streaming .vertex.app i, .streaming .vertex.agent i, .vertex.on i { background: #243b53; color: #a6d1ff; box-shadow: 0 0 0 5px #79b8ff29, 0 0 16px #79b8ff40; }
 .topology.anomaly .vertex.on i::after {
   content: ""; position: absolute; inset: -2px;
   border: 1px solid #ff897f; border-radius: 50%; opacity: 0;
@@ -98,7 +96,7 @@ main { max-width: 1220px; }
   to { transform: scale(1.75); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .topology.anomaly .vertex.on i::after { animation: none; }
+  .topology.anomaly .vertex.on i::after { animation: none; opacity: .75; }
 }
 .legend { display: flex; flex-wrap: wrap; gap: 7px 14px; padding-top: 12px; color: var(--muted); font-size: .78rem; }
 .legend span::before { content: ""; display: inline-block; vertical-align: 3px; width: 12px; margin-right: 5px; border-top: 2px solid var(--line-color); }

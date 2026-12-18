@@ -28,9 +28,9 @@ including its ephemeral traces.
 ## Watch a trace move through the system
 
 With Compose or kind running, run `make flow` and open the
-[flow dashboard](http://127.0.0.1:19100). The service graph generates demo
-traffic while the page is visible and pulses coral when an inventory error
-or slow lookup triggers recovery. Pause traffic or select a recent anomaly
+[flow dashboard](http://127.0.0.1:19100). The service graph shows
+a steady stream of blue requests while the page is visible. Occasional
+inventory errors and slow lookups add coral pulses alongside that stream. Pause traffic or select a recent anomaly
 to inspect exact breadcrumb hops, protection reports, and the Jaeger waterfall.
 For manual recovery, click **Record request**, then **Recover request**.
 The Collector path lights up when Jaeger confirms the forwarded spans.

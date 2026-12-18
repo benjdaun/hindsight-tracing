@@ -8,7 +8,9 @@ let selected = null;
 let busy = false;
 let live = true;
 let liveStep = 0;
-let liveTimer;
+let normalTimer;
+let anomalyTimer;
+let normalFlows = [];
 let liveGeneration = 0;
 let drawing = false;
 const recent = [];
@@ -17,12 +19,16 @@ const topology = byId("topology");
 const canvas = byId("links");
 const context = canvas.getContext("2d");
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
+const blue = "#79b8ff";
+const coral = "#ff897f";
+const packetTravel = 560;
+const packetLifetime = 2300;
 const colors = {rpc: "#79b8ff", memory: "#62d5bc", control: "#b9a5fd", otlp: "#f0bb76"};
 const links = [
-  ["gateway", "orders", "rpc"],
-  ["orders", "inventory", "rpc"],
-  ...roles.flatMap((role) => [
-    [role, `${role}-agent`, "memory"],
+  ["gateway", "orders", "rpc", 0],
+  ["orders", "inventory", "rpc", 490],
+  ...roles.flatMap((role, index) => [
+    [role, `${role}-agent`, "memory", 1660 - index * 280],
     [`${role}-agent`, "coordinator", "control"],
     [`${role}-agent`, "collector", "otlp"],
   ]),
@@ -128,7 +134,6 @@ function render(current, {control, trace, jaeger}) {
     : current.requested
       ? "Recovery requested. Watching coordinator reports and Jaeger."
       : "Request completed locally. Recover it to export this trace.";
-  if (complete) current.finishedAt ??= performance.now();
   invalidateGraph();
   return complete;
 }
@@ -166,22 +171,27 @@ function showTrace(current) {
   invalidateGraph();
 }
 
+async function requestTrace(target, scenario) {
+  const {trace_id: id} = await api(target, `run/${scenario}`, "POST");
+  return {
+    id, target, scenario, version: 0, requested: scenario !== "normal",
+    expected: scenario === "fanout" ? 9 : 5,
+    startedAt: performance.now(), protected: new Set(), forwarded: new Set(),
+  };
+}
+
+function rememberAnomaly(current) {
+  recent.unshift(current);
+  if (recent.length > 5) recent.pop();
+}
+
 async function run(scenario) {
   clear("Running the demo request…");
   busy = true;
   refreshButtons();
-  const target = byId("target").value;
   try {
-    const {trace_id: id} = await api(target, `run/${scenario}`, "POST");
-    const current = {
-      id, target, scenario, version: 0, requested: scenario !== "normal",
-      expected: scenario === "fanout" ? 9 : 5,
-      startedAt: performance.now(), protected: new Set(), forwarded: new Set(),
-    };
-    if (labels[scenario]) {
-      recent.unshift(current);
-      if (recent.length > 5) recent.pop();
-    }
+    const current = await requestTrace(byId("target").value, scenario);
+    if (labels[scenario]) rememberAnomaly(current);
     showTrace(current);
   } catch (error) {
     clear(error.message);
@@ -233,28 +243,55 @@ function drawRecent() {
   }));
 }
 
-async function tick(generation) {
-  if (!live || generation !== liveGeneration) return;
-  if (!busy && !document.hidden) {
-    const now = performance.now();
-    const waiting = selected?.requested && !selected.finishedAt && now - selected.startedAt < 10000;
-    const holding = selected?.finishedAt && now - selected.finishedAt < 3000;
-    if (!waiting && !holding) {
-      const sequence = ["normal", "normal", "error", "normal", "slow"];
-      await run(sequence[liveStep % sequence.length]);
-      liveStep += 1;
+function currentLive(generation) {
+  return live && generation === liveGeneration;
+}
+
+async function sendNormal(generation) {
+  if (!currentLive(generation)) return;
+  if (!document.hidden) {
+    try {
+      await api(byId("target").value, "run/normal", "POST");
+      if (!currentLive(generation)) return;
+      normalFlows.push(performance.now());
+      invalidateGraph();
+    } catch (error) {
+      if (currentLive(generation) && !selected) byId("status").textContent = error.message;
     }
   }
-  if (live && generation === liveGeneration) liveTimer = setTimeout(() => tick(generation), 1800);
+  if (currentLive(generation)) normalTimer = setTimeout(() => sendNormal(generation), 560);
+}
+
+async function sendAnomaly(generation) {
+  if (!currentLive(generation)) return;
+  if (!document.hidden) {
+    try {
+      const scenario = liveStep % 2 === 0 ? "error" : "slow";
+      const trace = await requestTrace(byId("target").value, scenario);
+      if (!currentLive(generation)) return;
+      liveStep += 1;
+      rememberAnomaly(trace);
+      clear("Watching an anomalous trace…");
+      showTrace(trace);
+    } catch (error) {
+      if (currentLive(generation) && !selected) byId("status").textContent = error.message;
+    }
+  }
+  if (currentLive(generation)) anomalyTimer = setTimeout(() => sendAnomaly(generation), 7400);
 }
 
 function setLive(enabled) {
   live = enabled;
   const generation = ++liveGeneration;
-  clearTimeout(liveTimer);
+  clearTimeout(normalTimer);
+  clearTimeout(anomalyTimer);
   byId("live").setAttribute("aria-pressed", String(live));
   byId("live").querySelector("b").textContent = live ? "Pause live traffic" : "Resume live traffic";
-  if (live) liveTimer = setTimeout(() => tick(generation), 500);
+  if (live) {
+    if (!selected) byId("status").textContent = "Normal traffic is running. Anomalous traces will appear here.";
+    normalTimer = setTimeout(() => sendNormal(generation), 200);
+    anomalyTimer = setTimeout(() => sendAnomaly(generation), 3700);
+  }
 }
 
 function point(id, box) {
@@ -270,7 +307,7 @@ function arrowhead(x, y, angle) {
   context.fill();
 }
 
-function graphEdge(start, end, kind, active, progress, anomaly) {
+function graphEdge(start, end, kind, active, bluePackets, coralPackets) {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
   const angle = Math.atan2(dy, dx);
@@ -281,7 +318,7 @@ function graphEdge(start, end, kind, active, progress, anomaly) {
   const ey = end.y - end.r * Math.sin(angle - curve);
   const bx = (ax + ex) / 2 - dy * curve;
   const by = (ay + ey) / 2 + dx * curve;
-  const color = anomaly && active ? "#ff897f" : colors[kind];
+  const color = colors[kind];
   context.strokeStyle = color;
   context.fillStyle = color;
   context.globalAlpha = active ? 0.9 : 0.26;
@@ -294,14 +331,15 @@ function graphEdge(start, end, kind, active, progress, anomaly) {
   context.setLineDash([]);
   arrowhead(ex, ey, Math.atan2(ey - by, ex - bx));
   if (kind === "control") arrowhead(ax, ay, Math.atan2(ay - by, ax - bx));
-  if (active && progress !== null) {
-    const positions = kind === "control" ? [progress, 1 - progress] : [progress];
-    for (const t of positions) {
+  context.globalAlpha = 1;
+  for (const [packets, color, radius] of [[bluePackets, blue, 3], [coralPackets, coral, 4.5]]) {
+    context.fillStyle = color;
+    for (const t of packets) {
       const inv = 1 - t;
       const x = inv * inv * ax + 2 * inv * t * bx + t * t * ex;
       const y = inv * inv * ay + 2 * inv * t * by + t * t * ey;
       context.beginPath();
-      context.arc(x, y, anomaly ? 4 : 3, 0, Math.PI * 2);
+      context.arc(x, y, radius, 0, Math.PI * 2);
       context.fill();
     }
   }
@@ -326,19 +364,39 @@ function draw(now) {
   context.clearRect(0, 0, box.width, box.height);
   const anomaly = Boolean(labels[selected?.scenario]);
   const age = selected ? now - selected.startedAt : Infinity;
-  const animate = !motion.matches && age < (anomaly ? 6500 : 2100);
+  normalFlows = normalFlows.filter((startedAt) => now - startedAt < packetLifetime);
+  const streamActive = normalFlows.length > 0;
+  const animateSelected = age < (anomaly ? 5200 : packetLifetime);
+  topology.classList.toggle("streaming", streamActive);
   const points = new Map([...topology.querySelectorAll(".vertex")].map(({id}) => [id, point(id, box)]));
-  for (const [i, [from, to, kind]] of links.entries()) {
+  for (const [i, [from, to, kind, offset]] of links.entries()) {
+    const ingress = offset !== undefined;
     const role = from.replace(/-agent$/, "");
     const active = Boolean(selected) && (
-      kind === "rpc" || kind === "memory"
-      || kind === "control" && selected.protected.has(role)
+      ingress || kind === "control" && selected.protected.has(role)
       || kind === "otlp" && (from === "collector" ? selected.forwarded.size : selected.forwarded.has(role))
     );
-    const progress = animate ? ((Math.max(0, age) / 900) + i * 0.12) % 1 : null;
-    graphEdge(points.get(from), points.get(to), kind, active, progress, anomaly);
+    const bluePackets = [];
+    const coralPackets = [];
+    if (!motion.matches) {
+      if (ingress) {
+        for (const startedAt of normalFlows) {
+          const t = (now - startedAt - offset) / packetTravel;
+          if (t >= 0 && t <= 1) bluePackets.push(t);
+        }
+      }
+      if (active && animateSelected) {
+        const t = ingress ? (age - offset) / packetTravel : ((age / 900) + i * 0.12) % 1;
+        if (t >= 0 && t <= 1) {
+          const packets = anomaly ? coralPackets : bluePackets;
+          packets.push(t);
+          if (kind === "control") packets.push(1 - t);
+        }
+      }
+    }
+    graphEdge(points.get(from), points.get(to), kind, active || ingress && streamActive, bluePackets, coralPackets);
   }
-  drawing = animate;
+  drawing = streamActive || animateSelected;
   if (drawing) requestAnimationFrame(draw);
 }
 
@@ -351,6 +409,7 @@ byId("recover").addEventListener("click", () => {
   void recover();
 });
 byId("target").addEventListener("change", () => {
+  normalFlows = [];
   clear("Run a request in the selected deployment.");
   drawRecent();
   if (live) {
