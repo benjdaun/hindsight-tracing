@@ -1,8 +1,8 @@
 """Summarize alternating Go HTTP runs. Exit nonzero on a failed gate."""
 
-from statistics import median
 import json
 import sys
+from statistics import median
 
 
 def summarize(rows):
