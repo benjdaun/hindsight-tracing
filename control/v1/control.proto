@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package hindsight.control.v1;
+option go_package = "hindsight/control/v1;control";
+
+// Each sidecar opens one long-lived outbound connection. The first frame
+// is a hello. Further frames announce a local decision, acknowledge a
+// remote decision, or add edges discovered after the first announcement.
+service Control {
+  rpc Connect(stream Frame) returns (stream Selection);
+}
+
+message Selection {
+  bytes trace_id = 1;  // 16 bytes, primary first in the implicit group
+  repeated bytes lateral = 2;
+  string reason = 3;
+  int64 started_unix_nano = 4;
+}
+
+message Frame {
+  bytes agent = 1; // 16-byte cluster namespace + 16-byte agent generation
+  Selection selection = 2;
+  repeated bytes neighbors = 3;
+}
