@@ -28,8 +28,8 @@ func run() error {
 	copy(id[:16], cluster[:16])
 	rand.Read(id[16:])
 	path := runtimecfg.Env("POOL_PATH", "/run/hindsight/pool")
-	slots := runtimecfg.Int("POOL_SLOTS", 4096, 2, 1<<20)
-	width := runtimecfg.Int("SLOT_BYTES", 32768, 128, 1<<20)
+	slots := runtimecfg.Int("POOL_SLOTS", 65536, 2, 1<<20)
+	width := runtimecfg.Int("SLOT_BYTES", 2048, 128, 1<<20)
 	p, err := pool.Create(path, slots, width, id)
 	if err != nil {
 		return err
