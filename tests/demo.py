@@ -58,7 +58,7 @@ def complete(tid, count=5):
         if graph and len(graph["spans"]) >= count:
             return graph
 
-    return wait(check)
+    return wait(check, timeout=60)
 
 
 def validate(tid, reason, count=5, primary=None):
