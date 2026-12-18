@@ -63,5 +63,18 @@ fi
 for role in coordinator collector jaeger orders inventory gateway; do
   k rollout status "deployment/$role" --timeout=120s
 done
+# A Deployment can report success while previous replicas still serve
+# existing HTTP connections. Their trace history disappears at exit.
+# Only gate the demo checks, never business traffic, on their retirement.
+deadline=$((SECONDS + 120))
+while true; do
+  retiring=$(k get pods -l hindsight=sidecar -o go-template='{{range .items}}{{if .metadata.deletionTimestamp}}{{.metadata.name}} {{end}}{{end}}')
+  [[ -z "$retiring" ]] && break
+  if (( SECONDS >= deadline )); then
+    echo "Still retiring sidecars: $retiring" >&2
+    exit 1
+  fi
+  sleep 1
+done
 echo "$rev" >.local/kind-revision
 k get pod -o wide
