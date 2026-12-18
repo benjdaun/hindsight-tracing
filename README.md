@@ -103,6 +103,12 @@ full SDK processor. Use `RECORDER=direct make demo` to try the alternative
 manual HTTP recorder. It supports string attributes, errors and W3C
 propagation. Use the standard processor for existing OpenTelemetry APIs.
 
+The compact [direct HTTP comparison](bench/results/11-compact-direct.jsonl)
+met the original latency and throughput goals in five paired Compose trials
+(1.65% higher p99, 1.16% less throughput). The [full SDK](bench/results/10-notes.md)
+missed the p99 goal. Use `RECORDER=direct make monitor` to run the
+direct recorder with Grafana or `RECORDER=direct make bench` to compare it.
+
 ## Verification
 
 With Go 1.26 and uv, run `make install`, `make test` and
