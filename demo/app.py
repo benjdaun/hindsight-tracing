@@ -58,7 +58,12 @@ tracer = trace.get_tracer("checkout")
 async def lifespan(app):
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=3)) as session:
         app.state.http = session
-        yield
+        with (
+            client.pool.batch_on_loop()
+            if ENABLED and os.getenv("BATCH", "1") == "1"
+            else nullcontext()
+        ):
+            yield
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)

@@ -33,6 +33,15 @@ All fields use little-endian integers. IDs retain W3C byte order.
 | 5 packed | empty | repeated u32 length, u64 Unix ns, 8-byte parent, event bytes |
 | 6 direct | empty | serialized OTLP Span, enriched in Go |
 
+Asyncio workers can use `with pool.batch_on_loop():` around the lifetime
+of their loop. The demo enables this by default (`BATCH=0` disables it).
+The worker groups spans and breadcrumbs into writes of up to 16 KiB
+until the next event-loop turn. A trigger, raw flush, or context exit
+drains earlier frames first. The return value for queued spans and
+breadcrumbs means accepted locally. A crash before the callback can
+lose queued records. Check the drop counter for failed sends. A short
+send conservatively counts all frames in that write as potentially lost.
+
 The raw writer batches up to 2 KiB per request and flushes on rollover,
 local trigger, explicit flush or request end. A crash can lose an open batch.
 Larger events use kind 1. The full OTel processor publishes each ended span.

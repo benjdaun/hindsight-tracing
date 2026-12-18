@@ -1,14 +1,18 @@
 """One nonblocking local stream per worker thread. See docs/abi.md."""
 
+import asyncio
 import os
 import socket
 import struct
 import threading
 import time
+from contextlib import contextmanager
+from contextvars import Context
 
 RAW, OTLP, BREADCRUMB, TRIGGER, PACKED, SPAN = range(1, 7)
 _header = struct.Struct("<I16sB32s")
 _event = struct.Struct("<IQ8s")
+_BATCH_BYTES = 16384
 _process = object()
 
 
@@ -25,6 +29,9 @@ class Pool(threading.local):
         self.path = os.fspath(path)
         self._process = _process
         self._sock = self._identity = None
+        self._loop = self._scheduled = None
+        self._batch = bytearray()
+        self._count = 0
         self.unavailable = 0
         self.refresh()
 
@@ -53,6 +60,9 @@ class Pool(threading.local):
     @property
     def identity(self):
         if self._process is not _process:
+            self._loop = self._scheduled = None
+            self._batch = bytearray()
+            self._count = 0
             self._sock = self._identity = None
             self.refresh()
         elif time.monotonic() >= self._retry:
@@ -62,12 +72,58 @@ class Pool(threading.local):
     def writer(self, trace_id):
         return Writer(self, trace_id) if self.identity else None
 
+    @contextmanager
+    def batch_on_loop(self):
+        """Opt in for the lifetime of a single asyncio worker."""
+        if self._loop is not None:
+            raise RuntimeError("batching already enabled")
+        self._loop = asyncio.get_running_loop()
+        try:
+            yield
+        finally:
+            self._loop = None
+            if self._scheduled:
+                self._scheduled.cancel()
+            self._drain()
+
+    def _drain(self):
+        self._scheduled = None
+        if self._count:
+            self._flush_batch()
+
+    def _flush_batch(self):
+        ok = self._send(self._batch, self._count)
+        self._batch.clear()
+        self._count = 0
+        return ok
+
     def publish(self, trace_id, kind, data=b"", extra=b""):
         if len(trace_id) != 16 or len(extra) > 32 or len(data) > 65536:
             self.unavailable += 1
             return False
-        if self.identity:
-            frame = _header.pack(len(data), trace_id, kind, extra) + data
+        if not self.identity:
+            self.unavailable += 1
+            return False
+        frame = _header.pack(len(data), trace_id, kind, extra) + data
+        if self._loop is None:
+            return self._send(frame, 1)
+
+        # Triggers and raw flushes must never wait for a callback or
+        # overtake earlier breadcrumbs and spans from the same worker.
+        if self._batch and len(self._batch) + len(frame) > _BATCH_BYTES:
+            self._flush_batch()
+        if len(frame) > _BATCH_BYTES:
+            return self._send(frame, 1)
+        self._batch.extend(frame)
+        self._count += 1
+        if kind not in (SPAN, OTLP, BREADCRUMB):
+            return self._flush_batch()
+        if self._scheduled is None:
+            self._scheduled = self._loop.call_soon(self._drain, context=Context())
+        return True
+
+    def _send(self, frame, count):
+        if self._sock is not None and self._process is _process:
             try:
                 sent = self._sock.send(frame)
                 if sent == len(frame):
@@ -78,7 +134,7 @@ class Pool(threading.local):
                 pass
             except OSError:
                 self._sock = self._identity = None
-        self.unavailable += 1
+        self.unavailable += count
         return False
 
 

@@ -25,6 +25,7 @@ x-app: &app
   image: hindsight-app:dev
   pull_policy: never
   environment: &app-env
+    BATCH: ${BATCH:-1}
     RECORDER: ${RECORDER:-otel}
     HEAD_RATE: ${HEAD_RATE:-0}
     SLOW_MS: "150"

@@ -73,3 +73,35 @@ def test_short_send_discards_stream(path):
     p._identity = b"x" * 32
     assert not p.publish(b"a" * 16, RAW, b"payload")
     assert p._sock is None
+
+
+def test_async_batch_and_trigger_order(path):
+    import asyncio
+
+    from hindsight.pool import BREADCRUMB, OTLP, TRIGGER
+
+    async def run():
+        p = Pool(path)
+        frames = []
+
+        class Sink:
+            def send(self, data):
+                frames.append(bytes(data))
+                return len(data)
+
+        p._sock = Sink()
+        p._identity = b"x" * 32
+        tid = b"a" * 16
+        with p.batch_on_loop():
+            assert p.publish(tid, BREADCRUMB, extra=b"y" * 32)
+            assert p.publish(tid, OTLP, b"abc")
+            assert not frames
+            await asyncio.sleep(0)
+            assert len(frames) == 1 and len(frames[0]) == 109
+            assert p.publish(tid, OTLP, b"x")
+            assert p.publish(tid, TRIGGER, extra=b"manual")
+            assert len(frames) == 2 and frames[1][74] == TRIGGER
+            assert p.publish(tid, OTLP, b"end")
+        assert len(frames) == 3 and frames[2].endswith(b"end")
+
+    asyncio.run(run())
