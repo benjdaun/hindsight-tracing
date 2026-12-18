@@ -40,7 +40,13 @@ for img in jaegertracing/all-in-one:1.76.0 otel/opentelemetry-collector:0.123.0;
   docker image inspect "$img" >/dev/null 2>&1 || docker pull "$img"
 done
 images=(hindsight-control:dev hindsight-app:dev jaegertracing/all-in-one:1.76.0 otel/opentelemetry-collector:0.123.0)
-kind load docker-image --name "$name" "${images[@]}"
+# Docker Desktop may cache only one platform of a manifest list.
+# Import the native platform, avoiding kind's --all-platforms import.
+platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' hindsight-app:dev)
+for target in $(kind get nodes --name "$name"); do
+  docker image save --platform "$platform" "${images[@]}" |
+    docker exec -i "$target" ctr --namespace=k8s.io images import --platform "$platform" -
+done
 k create namespace hindsight --dry-run=client -o yaml | k apply -f -
 for role in agent coordinator; do
   k create secret generic "$role-tls" --dry-run=client -o yaml \
