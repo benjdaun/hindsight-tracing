@@ -92,3 +92,8 @@ services:
     <<: *app
     profiles: [bench]
     environment: {SERVICE_NAME: inventory, TRACING: "0"}
+  load:
+    image: hindsight-control:dev
+    pull_policy: never
+    profiles: [tools]
+    entrypoint: /load
