@@ -1,0 +1,125 @@
+// Package report owns all payload decoding. Only selected batches reach it.
+package report
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/binary"
+	"encoding/hex"
+	"fmt"
+	"time"
+
+	"hindsight/internal/agent"
+	"hindsight/internal/pool"
+
+	collect "go.opentelemetry.io/proto/otlp/collector/trace/v1"
+	common "go.opentelemetry.io/proto/otlp/common/v1"
+	resource "go.opentelemetry.io/proto/otlp/resource/v1"
+	trace "go.opentelemetry.io/proto/otlp/trace/v1"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
+)
+
+type Exporter struct {
+	pool    *pool.Pool
+	service string
+	cc      *grpc.ClientConn
+	client  collect.TraceServiceClient
+}
+
+func New(p *pool.Pool, service, addr string) (*Exporter, error) {
+	cc, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		return nil, err
+	}
+	return &Exporter{p, service, cc, collect.NewTraceServiceClient(cc)}, nil
+}
+func (e *Exporter) Close() error { return e.cc.Close() }
+
+func attr(name, value string) *common.KeyValue {
+	return &common.KeyValue{Key: name, Value: &common.AnyValue{Value: &common.AnyValue_StringValue{StringValue: value}}}
+}
+func (e *Exporter) decode(r pool.Record, data []byte) ([]*trace.ResourceSpans, error) {
+	if r.Kind == pool.OTLP {
+		var req collect.ExportTraceServiceRequest
+		if err := proto.Unmarshal(data, &req); err != nil {
+			return nil, err
+		}
+		return req.ResourceSpans, nil
+	}
+	id := make([]byte, 8)
+	rand.Read(id)
+	ts := binary.LittleEndian.Uint64(r.Extra[:8])
+	span := &trace.Span{Name: "hindsight.tracepoint", TraceId: r.Trace[:], SpanId: id, StartTimeUnixNano: ts, EndTimeUnixNano: ts + 1000,
+		Attributes: []*common.KeyValue{{Key: "hindsight.payload", Value: &common.AnyValue{Value: &common.AnyValue_BytesValue{BytesValue: data}}}}}
+	if !bytes.Equal(r.Extra[8:16], make([]byte, 8)) {
+		span.ParentSpanId = r.Extra[8:16]
+	}
+	return []*trace.ResourceSpans{{
+		Resource:   &resource.Resource{Attributes: []*common.KeyValue{attr("service.name", e.service)}},
+		ScopeSpans: []*trace.ScopeSpans{{Spans: []*trace.Span{span}}},
+	}}, nil
+}
+func (e *Exporter) Export(ctx context.Context, b agent.Batch) error {
+	req := &collect.ExportTraceServiceRequest{}
+	reason := attr("hindsight.trigger.reason", b.Selection.Reason)
+	primary := attr("hindsight.trigger.primary", hex.EncodeToString(b.Selection.TraceId))
+	selected := &common.KeyValue{Key: "hindsight.triggered", Value: &common.AnyValue{Value: &common.AnyValue_BoolValue{BoolValue: true}}}
+	size := 0
+	for _, r := range b.Records {
+		spans, err := e.decode(r, e.pool.Payload(r))
+		if err != nil {
+			return err
+		}
+		for _, rs := range spans {
+			for _, scope := range rs.ScopeSpans {
+				for _, s := range scope.Spans {
+					if !bytes.Equal(s.TraceId, r.Trace[:]) {
+						return fmt.Errorf("trace ID mismatch")
+					}
+					s.Attributes = append(s.Attributes, reason, primary, selected)
+				}
+			}
+			n := proto.Size(rs) + 8
+			if size > 0 && size+n > 3<<20 {
+				if err := e.send(ctx, req); err != nil {
+					return err
+				}
+				req = &collect.ExportTraceServiceRequest{}
+				size = 0
+			}
+			req.ResourceSpans = append(req.ResourceSpans, rs)
+			size += n
+		}
+	}
+	if size > 0 {
+		return e.send(ctx, req)
+	}
+	return nil
+}
+
+func (e *Exporter) send(ctx context.Context, req *collect.ExportTraceServiceRequest) error {
+	for delay := 50 * time.Millisecond; ; delay = min(2*delay, 500*time.Millisecond) {
+		resp, err := e.client.Export(ctx, req)
+		if err == nil {
+			if resp.GetPartialSuccess().GetRejectedSpans() != 0 {
+				return fmt.Errorf("collector rejected spans: %s", resp.GetPartialSuccess())
+			}
+			return nil
+		}
+		switch status.Code(err) {
+		case codes.Unavailable, codes.DeadlineExceeded, codes.ResourceExhausted:
+		default:
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(delay):
+		}
+	}
+}
