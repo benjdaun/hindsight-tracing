@@ -1,0 +1,12 @@
+{
+  "graphs": 48,
+  "spans_per_graph": 5,
+  "pods": {
+    "gateway-6795cf49f4-5fdxh": "hindsight-control-plane",
+    "inventory-6fbb7f9d64-4nmd2": "hindsight-worker",
+    "inventory-6fbb7f9d64-fft4v": "hindsight-worker",
+    "orders-6cff987c47-gdr5x": "hindsight-worker",
+    "orders-6cff987c47-j77hj": "hindsight-worker"
+  },
+  "max_ack_us": 1804
+}

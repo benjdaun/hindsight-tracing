@@ -1,0 +1,99 @@
+# Hindsight
+
+Retroactive distributed tracing for Python 3.12 with Go sidecars and a Go
+coordinator. Each checkout visits gateway → orders → inventory. Recording
+is on for every request. The demo head sampling rate is zero. An inventory
+exception is handled locally, yet all five spans appear together in Jaeger.
+
+## Run it
+
+From this directory, use Docker Desktop with Linux containers, Make and
+Python 3.12. The builds install their own dependencies.
+
+```sh
+make demo       # Build, start Compose and verify 12 complete Jaeger graphs
+make explore    # Choose 1 to record, then 2 to recover that exact request
+```
+
+[Jaeger](http://127.0.0.1:16686) ·
+[Trigger an exception](http://127.0.0.1:18000/demo/error) ·
+[Coordinator observations](http://127.0.0.1:19090/observations) ·
+[Gateway agent state](http://127.0.0.1:19091/state)
+
+The menu prints links to verified traces. Use 3 for an exception, 4 for a
+slow lookup, 5 for fan-out and 6 for a group of related requests. Use
+`make check` to rerun assertions. `make down` removes this Compose project,
+including its ephemeral traces.
+
+## Run the isolated kind demo
+
+Also requires kind, kubectl, OpenSSL and Docker with platform-specific
+image save support. Tested with kind 0.31, Docker 29 and Kubernetes 1.35.
+The cluster has two nodes. Keep roughly 8 GiB available to Docker.
+
+```sh
+make kind-demo     # Build, create or update hindsight, then exercise both nodes
+make kind-explore  # Same menu, using the kind ports
+make kind-status
+```
+
+[Kind Jaeger](http://127.0.0.1:26686) ·
+[Kind gateway](http://127.0.0.1:28000/demo/error) ·
+[Kind observations](http://127.0.0.1:29090/observations)
+
+The dedicated kubeconfig is `.local/kind-config`. No default context switch
+is required. `make kind-check` verifies the demo and 48 additional traces
+across the gateway, two orders replicas and two inventory replicas. Each
+pod has a dedicated memory-backed emptyDir. The sidecars maintain outbound
+mTLS streams to one coordinator. No per-agent Service is needed. Use
+`make kind-down` before deleting this checkout to remove only its cluster.
+
+## Implementation
+
+| Directory | Responsibility |
+| --- | --- |
+| client | Python SDK, OTel adapter, automatic triggers and small C11 atomic writer |
+| demo | Three FastAPI roles with injected faults |
+| internal/pool | Go memory owner and buffer recycling |
+| internal/agent | Index, whole-trace LRU, admission, priority and weighted reporting |
+| control/v1, internal/coordinator | Protobuf, agent registry and recursive trigger routing |
+| internal/report | Lazy OTLP export to Collector and Jaeger |
+| cmd | Go executable entry points and closed-loop load generator |
+| deploy, tests, bench | Infrastructure, acceptance tests and reproducible measurements |
+
+Read the [design](docs/design.md), [shared memory contract](docs/abi.md)
+and [OpenTelemetry guide](docs/opentelemetry.md). The demo defaults to the
+full SDK processor. Use `RECORDER=direct make demo` to try the alternative
+manual HTTP recorder. It supports string attributes, errors and W3C
+propagation. Use the standard processor for existing OpenTelemetry APIs.
+
+## Verification
+
+With Go 1.26, uv and a C compiler, run `make install`, `make test` and
+`make lint`. With Docker running, `make resilience` deliberately stops and
+restarts selected demo services. `make quality` checks control latency,
+100 complete graphs and 10-second recall under load. `make bench` compares
+1% head sampling against tracing disabled and writes to `.local/benchmark*`.
+Run `make demo` afterwards to return to the 0% demo policy.
+
+Results and raw samples are in [bench/results](bench/results). With 16
+clients and a 10 ms simulated lookup, the tuned five-pair run passed both
+5% gates. The [longer confirmation](bench/results/05-notes.md) measured
+0.99% throughput loss and 6.92% higher p99, missing the latency target.
+The [zero-delay stress run](bench/results/04-notes.md) lost 41.21% peak
+throughput. The [quality run](bench/results/04-quality.json) averaged
+0.545 µs per packed raw event and 1.357 ms p99 to acknowledge protection.
+Those are different measurements from end-to-end request time.
+
+## Boundaries
+
+One GIL-enabled Python process per agent mapping. Each mapping defaults
+to 65,536 × 2 KiB slots. A missing or full agent drops records without
+waiting for capacity. Collection is best effort. Eviction, a missed
+response breadcrumb, pod replacement or exporter failure can leave gaps.
+Retention is load-dependent. Trigger state lasts 30 seconds. Jaeger uses
+memory storage. The terminal demo and diagnostic endpoints are for trusted
+local use. Compose uses plaintext. Kind authenticates the control stream
+with a local CA and shared agent certificate, with plaintext OTLP inside
+the cluster. Network policy enforcement depends on the CNI. This is a
+single-cluster demo without coordinator HA or cross-cluster routing.
