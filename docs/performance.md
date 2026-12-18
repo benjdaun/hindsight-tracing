@@ -1,5 +1,7 @@
 # Hindsight performance and implementation
 
+## Historical baseline before the socket migration
+
 The clearest speedup was in Python span processing. Creating and ending an
 ordinary span with the processor attached took **11.88 µs**, down from
 **33.07 µs**. The longer Compose test measured **0.99% less throughput**
@@ -11,7 +13,7 @@ These measurements cover the full OpenTelemetry adapter on Docker Desktop
 They do not measure kind, the optional direct recorder or the cost of
 running monitoring alongside the application.
 
-## What the application paid
+## Historical measurements with the C writer
 
 The [load generator](../cmd/load/main.go) kept 16 clients busy calling
 gateway → orders → inventory with a 10 ms simulated inventory lookup.
@@ -71,14 +73,13 @@ it retained 20.86 s in that sweep. Smaller 1 KiB slots doubled the metadata
 and left less room for larger records. The chosen 2 KiB configuration
 supports fragmentation. Retention still depends on traffic and record size.
 
-The [native writer](../client/native/ring.c) also packs multiple small raw
+The original C writer also packed multiple small raw
 events from one request into a slot. It publishes on rollover, flush, local
-trigger or request end. This amortizes ring operations but a crash can lose
+trigger or request end. This amortized ring operations but a crash can lose
 the open slot. Full SDK spans use separate OTLP records. The tuned
 [quality test](../bench/results/04-quality.json) measured **545 ns** per
 successful 32-byte raw event and recovered a complete trace after 10.012 s.
-The raw event timing excludes SDK span creation. See [the ABI](abi.md)
-and commits `417decb` and `7f2813f`.
+The raw event timing excludes SDK span creation. See commits `417decb` and `7f2813f`.
 
 ### 3. Python collection pauses still affected the tail
 
@@ -88,21 +89,21 @@ counted 27 generation-2 collections across traced workers and 20 across
 controls. The longest traced pause was 13.71 ms, enough to explain a large
 latency spike. These counters cannot attribute a particular request to GC.
 
-At startup the [demo](../demo/app.py) collects and freezes existing objects
-and sets thresholds to `(10000, 10, 10)` in both variants. The SDK leaves
+In this historical run the demo collected and froze existing objects
+and set thresholds to `(10000, 10, 10)` in both variants. The SDK leaves
 application GC policy alone. Collection remains enabled. The
 [longer comparison](../bench/results/05-confirm-gc.json) saw zero collections
 during its primary trials and still missed the p99 target. Longer workloads
 should track RSS and pauses together because deferring collection can
-increase memory use. Set `GC_TUNE=0` to compare with Python defaults.
+increase memory use. We subsequently removed GC tuning entirely.
 See commits `7e336c1` and `3d0fa69`.
 
-## What still runs on the request path
+## Current request path
 
 1. The [OTel adapter](../client/hindsight/otel.py) converts sampling drops
    to RECORD_ONLY. At 1% head sampling the other 99% still build and encode
    spans so a later trigger can recover them. The client publishes locally
-   through shared memory and drops on exhaustion without waiting for space.
+   through a [local socket](abi.md) and drops on exhaustion without waiting for space.
 2. The [Go agent](../internal/agent) indexes records and neighbor identities
    by trace ID. Ordinary unselected data stays local until eviction.
 3. On selection, agents protect matching records. The [coordinator](../internal/coordinator)
@@ -145,7 +146,7 @@ restore command even after a missed gate.
 
 ```sh
 docker compose --profile monitor stop traffic
-ROUNDS=7 DURATION=15s STRESS_ROUNDS=3 RECORDER=otel GC_TUNE=1 make bench
+ROUNDS=7 DURATION=15s STRESS_ROUNDS=3 RECORDER=otel make bench
 docker compose exec -T gateway python < bench/profile.py
 make quality
 make monitor

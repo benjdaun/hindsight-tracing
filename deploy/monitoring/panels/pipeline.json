@@ -765,6 +765,17 @@
       },
       "targets": [
         {
+          "expr": "sum(rate(hindsight_client_dropped_total[30s]))",
+          "legendFormat": "client drops",
+          "refId": "G",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "hindsight"
+          }
+        },
+        {
           "expr": "sum(rate(hindsight_dropped_total[30s]))",
           "legendFormat": "dropped",
           "refId": "A",

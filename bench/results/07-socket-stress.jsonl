@@ -1,0 +1,6 @@
+{"Mode":"off","DelayMS":0,"Users":16,"Requests":42921,"Errors":0,"Seconds":5.001037585,"RPS":8582.41900215593,"P50MS":1.753125,"P95MS":2.566459,"P99MS":3.248}
+{"Mode":"on","DelayMS":0,"Users":16,"Requests":20065,"Errors":0,"Seconds":5.001990627,"RPS":4011.4029585925496,"P50MS":3.603834,"P95MS":5.869667,"P99MS":9.277334}
+{"Mode":"on","DelayMS":0,"Users":16,"Requests":20839,"Errors":0,"Seconds":5.002330794,"RPS":4165.8580486110895,"P50MS":3.587458,"P95MS":5.201959,"P99MS":8.070792}
+{"Mode":"off","DelayMS":0,"Users":16,"Requests":41662,"Errors":0,"Seconds":5.001161711,"RPS":8330.464481555333,"P50MS":1.80575,"P95MS":2.630542,"P99MS":3.39325}
+{"Mode":"off","DelayMS":0,"Users":16,"Requests":40024,"Errors":0,"Seconds":5.001051711,"RPS":8003.11660684606,"P50MS":1.844541,"P95MS":2.690667,"P99MS":3.946667}
+{"Mode":"on","DelayMS":0,"Users":16,"Requests":20333,"Errors":0,"Seconds":5.002881211,"RPS":4064.2580030269683,"P50MS":3.715042,"P95MS":5.192125,"P99MS":7.204417}
