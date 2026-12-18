@@ -15,7 +15,7 @@ header, .trace-heading { display: flex; align-items: center; justify-content: sp
 h1 { font-size: clamp(1.5rem, 4vw, 2.4rem); margin: 0; }
 h2 { font-size: 1.15rem; margin: 0; }
 h3 { font-size: 1rem; margin: 0 0 8px; }
-header label, .flow-label, .vertical, .branch > span { color: var(--muted); font-size: .85rem; }
+header label { color: var(--muted); font-size: .85rem; }
 header label { display: grid; gap: 5px; }
 button, select {
   background: #242c3b;
@@ -31,28 +31,88 @@ button.primary { background: var(--active); border-color: var(--active); color: 
 button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid #8faffd; outline-offset: 3px; }
 .controls { display: flex; gap: 8px; flex-wrap: wrap; margin: 24px 0 16px; }
 .flow, .details { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
-.flow-label { margin-bottom: 10px; }
-.path { display: grid; align-items: center; text-align: center; gap: 5px; }
-.applications { grid-template-columns: 1fr 24px 1fr 24px 1fr; }
-.vertical { grid-template-columns: repeat(3, 1fr); padding: 9px 0; }
-.arrow { color: var(--muted); }
-.node { border: 1px solid var(--line); border-radius: 8px; padding: 11px 4px; font-weight: 650; }
-.node.on { color: var(--active); border-color: var(--active); background: #1a3939; }
-.path.on .arrow, .path.on, .branch.on > span { color: var(--active); }
-.paths, .observations { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-.paths { margin-top: 12px; text-align: center; }
-.branch { display: grid; align-content: start; gap: 7px; }
-.details { margin-top: 14px; }
 code { display: inline-block; margin-top: 8px; color: var(--muted); overflow-wrap: anywhere; }
 .details p { margin: 8px 0; color: var(--muted); }
 #status { color: inherit; }
 a { color: var(--active); }
-.observations { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.observations { display: grid; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
 ul { margin: 8px 0 0; padding-left: 18px; }
 li { margin: 4px 0; overflow-wrap: anywhere; font-size: .85rem; }
 @media (max-width: 520px) {
   .flow, .details { padding: 12px; }
-  .node { font-size: .82rem; }
-  .applications { grid-template-columns: 1fr 13px 1fr 13px 1fr; }
-  .observations { grid-template-columns: 1fr; gap: 12px; }
+}
+
+main { max-width: 1220px; }
+.workspace { display: grid; grid-template-columns: minmax(0, 2.3fr) minmax(270px, 1fr); gap: 14px; align-items: start; }
+.details { margin-top: 0; min-height: 255px; }
+.graph-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.live { display: flex; align-items: center; gap: 8px; font-size: .83rem; padding: 7px 9px; }
+.live b { font-weight: 550; }
+.live span { width: 7px; height: 7px; border-radius: 50%; background: #a9b5c7; }
+.live[aria-pressed="true"] span { background: #70e6bd; box-shadow: 0 0 9px #70e6bd80; }
+.topology {
+  position: relative;
+  isolation: isolate;
+  height: 391px;
+  margin-top: 12px;
+  border: 1px solid #343d4e;
+  border-radius: 10px;
+  background-color: #151c28;
+  background-image: radial-gradient(circle, #7587a32b 1px, transparent 1px);
+  background-size: 19px 19px;
+}
+#links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.vertex { position: absolute; left: var(--x); top: var(--y); }
+.vertex i {
+  position: absolute; transform: translate(-50%, -50%);
+  width: 37px; height: 37px; display: grid; place-items: center;
+  border-radius: 50%; border: 1px solid currentColor; background: #1b293a;
+  color: var(--color); box-shadow: 0 0 0 4px #141d2a;
+}
+.vertex i::before {
+  content: ""; width: 12px; height: 12px;
+  border: 1.5px solid currentColor; border-radius: 3px;
+}
+.vertex.app { --color: #79b8ff; }
+.vertex.agent { --color: #62d5bc; }
+.vertex.agent i::before { border-radius: 50%; box-shadow: inset 0 0 0 3px #1b293a, inset 0 0 0 7px currentColor; }
+.vertex.hub { --color: #b9a5fd; }
+.vertex.hub i::before { transform: rotate(45deg); border-radius: 2px; }
+.vertex.sink { --color: #f0bb76; }
+.vertex.sink i::before { border-radius: 50% 50% 3px 3px; height: 10px; box-shadow: 0 -3px 0 -1px currentColor; }
+.vertex span {
+  position: absolute; top: 27px; left: 0; transform: translateX(-50%);
+  color: #d8e3f2; background: #151c28; border-radius: 3px; padding: 1px 4px;
+  white-space: nowrap; font-size: .78rem; font-weight: 620;
+}
+.vertex.on i { background: #243b53; color: #a6d1ff; box-shadow: 0 0 0 5px #79b8ff29, 0 0 16px #79b8ff40; }
+.topology.anomaly .vertex.on i { background: #512d37; color: #ffab9d; box-shadow: 0 0 0 5px #ff897f33, 0 0 19px #ff897f66; }
+.topology.anomaly .vertex.on span { color: #ffb8ac; }
+.topology.anomaly .vertex.on i::after {
+  content: ""; position: absolute; inset: -2px;
+  border: 1px solid #ff897f; border-radius: 50%; opacity: 0;
+  animation: anomaly-ring 1.2s ease-out 4;
+}
+@keyframes anomaly-ring {
+  from { transform: scale(1); opacity: .9; }
+  to { transform: scale(1.75); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .topology.anomaly .vertex.on i::after { animation: none; }
+}
+.legend { display: flex; flex-wrap: wrap; gap: 7px 14px; padding-top: 12px; color: var(--muted); font-size: .78rem; }
+.legend span::before { content: ""; display: inline-block; vertical-align: 3px; width: 12px; margin-right: 5px; border-top: 2px solid var(--line-color); }
+.recent { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.recent h3 { font-size: .88rem; }
+.recent ul { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; }
+.recent li { margin: 0; }
+.recent button { color: #ffb8ac; padding: 4px 7px; font-size: .78rem; }
+.recent button[aria-current="true"] { border-color: #ff897f; }
+.observations { grid-template-columns: 1fr; gap: 13px; }
+@media (max-width: 830px) { .workspace { grid-template-columns: 1fr; } }
+@media (max-width: 520px) {
+  .topology { height: 315px; }
+  .vertex span { font-size: .66rem; }
+  .vertex i { width: 32px; height: 32px; }
+  .vertex span { top: 22px; }
 }

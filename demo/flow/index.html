@@ -22,25 +22,32 @@
     <button id="slow">Slow lookup</button>
     <button id="fanout">Parallel calls</button>
   </div>
-  <section class="flow" aria-label="Trace data flow">
-    <div class="flow-label">Application RPCs</div>
-    <div class="path applications">
-      <div class="node" id="gateway">Gateway</div><span class="arrow">→</span>
-      <div class="node" id="orders">Orders</div><span class="arrow">→</span>
-      <div class="node" id="inventory">Inventory</div>
+  <div class="workspace">
+  <section class="flow" aria-label="Service graph">
+    <div class="graph-heading">
+      <h2>Service graph</h2>
+      <button id="live" class="live" aria-pressed="true"><span></span><b>Pause live traffic</b></button>
     </div>
-    <div class="path vertical">
-      <span>↓ Shared memory</span><span>↓ Shared memory</span><span>↓ Shared memory</span>
+    <div class="topology" id="topology">
+      <canvas id="links" aria-hidden="true"></canvas>
+      <div class="vertex app" id="gateway" style="--x:20%;--y:16%"><i></i><span>Gateway</span></div>
+      <div class="vertex app" id="orders" style="--x:50%;--y:16%"><i></i><span>Orders</span></div>
+      <div class="vertex app" id="inventory" style="--x:80%;--y:16%"><i></i><span>Inventory</span></div>
+      <div class="vertex agent" id="gateway-agent" style="--x:20%;--y:47%"><i></i><span>Gateway sidecar</span></div>
+      <div class="vertex agent" id="orders-agent" style="--x:50%;--y:47%"><i></i><span>Orders sidecar</span></div>
+      <div class="vertex agent" id="inventory-agent" style="--x:80%;--y:47%"><i></i><span>Inventory sidecar</span></div>
+      <div class="vertex hub" id="coordinator" style="--x:20%;--y:78%"><i></i><span>Coordinator</span></div>
+      <div class="vertex sink" id="collector" style="--x:60%;--y:78%"><i></i><span>Collector</span></div>
+      <div class="vertex sink" id="jaeger" style="--x:87%;--y:78%"><i></i><span>Jaeger</span></div>
     </div>
-    <div class="path applications">
-      <div class="node" id="gateway-agent">Gateway sidecar</div><span></span>
-      <div class="node" id="orders-agent">Orders sidecar</div><span></span>
-      <div class="node" id="inventory-agent">Inventory sidecar</div>
+    <div class="legend" aria-label="Connection types">
+      <span style="--line-color:#79b8ff">RPC</span>
+      <span style="--line-color:#62d5bc">Shared memory</span>
+      <span style="--line-color:#b9a5fd">Recovery</span>
+      <span style="--line-color:#f0bb76">OTLP</span>
+      <span style="--line-color:#ff897f">Anomaly</span>
     </div>
-    <div class="paths">
-      <div class="branch" id="control-branch"><span>↕ Breadcrumbs and recovery</span><div class="node" id="coordinator">Coordinator</div></div>
-      <div class="branch" id="export-branch"><span>↓ OTLP spans</span><div class="node" id="collector">Collector</div><span>↓ OTLP</span><div class="node" id="jaeger">Jaeger</div></div>
-    </div>
+    <div class="recent"><h3>Recent anomalies</h3><ul id="recent"></ul></div>
   </section>
   <section class="details" aria-label="Selected trace">
     <div class="trace-heading"><h2>Selected trace</h2><a id="jaeger-link" hidden target="_blank" rel="noopener">Open in Jaeger ↗</a></div>
@@ -51,6 +58,7 @@
       <div><h3>Forwarded spans</h3><p id="export-state">—</p><ul id="agents"></ul></div>
     </div>
   </section>
+  </div>
 </main>
 </body>
 </html>

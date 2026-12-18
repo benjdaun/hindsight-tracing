@@ -28,11 +28,11 @@ including its ephemeral traces.
 ## Watch a trace move through the system
 
 With Compose or kind running, run `make flow` and open the
-[flow dashboard](http://127.0.0.1:19100). Select your deployment, click
-**Record request**, then **Recover request**. The dashboard follows that
-trace ID, shows the coordinator's discovered breadcrumb hops and agent
-protection reports, and links to the Jaeger waterfall. **Inventory error**,
-**Slow lookup**, and **Parallel calls** trigger collection automatically.
+[flow dashboard](http://127.0.0.1:19100). The service graph generates demo
+traffic while the page is visible and pulses coral when an inventory error
+or slow lookup triggers recovery. Pause traffic or select a recent anomaly
+to inspect exact breadcrumb hops, protection reports, and the Jaeger waterfall.
+For manual recovery, click **Record request**, then **Recover request**.
 The Collector path lights up when Jaeger confirms the forwarded spans.
 
 ## Run the isolated kind demo
