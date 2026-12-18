@@ -50,3 +50,25 @@ quality: up
 
 resilience: up
 	$(PYTHON) tests/resilience.py
+
+KIND_ENV := GATEWAY=http://127.0.0.1:28000 JAEGER=http://127.0.0.1:26686 HUB=http://127.0.0.1:29090
+.PHONY: kind-up kind-demo kind-check kind-explore kind-status kind-down
+
+kind-up: build
+	deploy/kind/manage.sh up
+
+kind-demo: kind-up
+	$(MAKE) kind-check
+
+kind-check:
+	$(KIND_ENV) $(PYTHON) tests/demo.py
+	$(KIND_ENV) $(PYTHON) tests/replicas.py
+
+kind-explore:
+	$(KIND_ENV) $(PYTHON) tests/explore.py
+
+kind-status:
+	deploy/kind/manage.sh status
+
+kind-down:
+	deploy/kind/manage.sh down

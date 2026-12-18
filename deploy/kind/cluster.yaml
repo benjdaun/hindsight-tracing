@@ -1,0 +1,13 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    labels:
+      hindsight.local/zone: edge
+    extraPortMappings:
+      - {containerPort: 30080, hostPort: 28000, listenAddress: "127.0.0.1"}
+      - {containerPort: 30686, hostPort: 26686, listenAddress: "127.0.0.1"}
+      - {containerPort: 30090, hostPort: 29090, listenAddress: "127.0.0.1"}
+  - role: worker
+    labels:
+      hindsight.local/zone: backend

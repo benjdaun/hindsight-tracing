@@ -1,0 +1,91 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: @ROLE@}
+spec:
+  replicas: @COUNT@
+  selector:
+    matchLabels: {app: @ROLE@}
+  template:
+    metadata:
+      labels: {app: @ROLE@, hindsight: sidecar}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: {hindsight.local/zone: @ZONE@}
+      tolerations:
+        - {key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      terminationGracePeriodSeconds: 20
+      volumes:
+        - name: pool
+          emptyDir: {medium: Memory, sizeLimit: 320Mi}
+        - name: credentials
+          secret: {secretName: agent-tls, defaultMode: 0440}
+      containers:
+        - name: app
+          image: hindsight-app:dev
+          imagePullPolicy: Never
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          ports: [{name: http, containerPort: 8000}]
+          env:
+            - {name: SERVICE_NAME, value: "@ROLE@"}
+            - {name: DOWNSTREAM, value: "@NEXT@"}
+            - {name: HEAD_RATE, value: "0"}
+            - {name: GC_TUNE, value: "1"}
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: POD_UID
+              valueFrom: {fieldRef: {fieldPath: metadata.uid}}
+            - {name: OTEL_RESOURCE_ATTRIBUTES, value: "k8s.pod.name=$(POD_NAME),service.instance.id=$(POD_UID)"}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 384Mi}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 2
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          volumeMounts:
+            - {name: pool, mountPath: /run/hindsight}
+        - name: agent
+          image: hindsight-control:dev
+          imagePullPolicy: Never
+          securityContext: *restricted
+          ports: [{name: metrics, containerPort: 9090}]
+          env:
+            - {name: CLUSTER_ID, value: kind-hindsight}
+            - {name: SERVICE_NAME, value: "@ROLE@"}
+            - {name: TLS_DIR, value: /tls}
+            - {name: GOMEMLIMIT, value: 128MiB}
+            - {name: GOMAXPROCS, value: "2"}
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {memory: 320Mi}
+          lifecycle:
+            preStop: {sleep: {seconds: 3}}
+          livenessProbe:
+            httpGet: {path: /healthz, port: metrics}
+            periodSeconds: 10
+          volumeMounts:
+            - {name: pool, mountPath: /run/hindsight}
+            - {name: credentials, mountPath: /tls, readOnly: true}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: @ROLE@}
+spec:
+  selector: {app: @ROLE@}
+  type: @TYPE@
+  ports:
+    - port: 8000
+      targetPort: http
+      @NODEPORT@
