@@ -25,6 +25,16 @@ slow lookup, 5 for fan-out and 6 for a group of related requests. Use
 `make check` to rerun assertions. `make down` removes this Compose project,
 including its ephemeral traces.
 
+## Watch a trace move through the system
+
+With Compose or kind running, run `make flow` and open the
+[flow dashboard](http://127.0.0.1:19100). Select your deployment, click
+**Record request**, then **Recover request**. The dashboard follows that
+trace ID, shows the coordinator's discovered breadcrumb hops and agent
+protection reports, and links to the Jaeger waterfall. **Inventory error**,
+**Slow lookup**, and **Parallel calls** trigger collection automatically.
+The Collector path lights up when Jaeger confirms the forwarded spans.
+
 ## Run the isolated kind demo
 
 Also requires kind, kubectl, OpenSSL and Docker with platform-specific

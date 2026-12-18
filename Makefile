@@ -3,7 +3,7 @@ PYTHON ?= python3.12
 VENV := $(CURDIR)/.venv/bin
 export PYTHONPATH := $(CURDIR)/client
 export HINDSIGHT_PYTHON := $(VENV)/python
-.PHONY: demo build up check explore down install test lint proto bench quality resilience
+.PHONY: demo build up check explore flow down install test lint proto bench quality resilience
 
 # Build before starting services that share the same two local image tags.
 demo: up
@@ -20,6 +20,9 @@ check:
 
 explore:
 	$(PYTHON) tests/explore.py
+
+flow:
+	$(PYTHON) demo/flow/server.py
 
 down:
 	docker compose --profile bench down -v

@@ -1,13 +1,15 @@
 package coordinator
 
 import (
-	control "hindsight/control/v1"
+	"encoding/hex"
 	"testing"
 	"time"
+
+	control "hindsight/control/v1"
 )
 
 func TestCycleLateEdgeAndRetry(t *testing.T) {
-	h := New()
+	h := New(true)
 	a, b, c, d := make([]byte, 32), make([]byte, 32), make([]byte, 32), make([]byte, 32)
 	a[31], b[31], c[31], d[31] = 1, 2, 3, 4
 	now := time.Now()
@@ -38,6 +40,12 @@ func TestCycleLateEdgeAndRetry(t *testing.T) {
 	g := h.groups[control.Key(sel)]
 	if len(g.seen) != 3 || g.missed != 1 || len(g.pending) != 0 {
 		t.Fatal(g)
+	}
+	if got := g.hops[string(c)]; got.From != hex.EncodeToString(b) || !got.Sent || got.Missed {
+		t.Fatalf("retried breadcrumb: %+v", got)
+	}
+	if got := g.hops[string(d)]; got.From != hex.EncodeToString(a) || got.Sent || !got.Missed {
+		t.Fatalf("expired breadcrumb: %+v", got)
 	}
 	h.sweep(now.Add(remember))
 	if len(h.groups) != 0 {

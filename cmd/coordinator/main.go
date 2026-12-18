@@ -18,7 +18,8 @@ import (
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	hub := coordinator.New()
+	observations := os.Getenv("OBSERVATIONS") == "1"
+	hub := coordinator.New(observations)
 	l, err := net.Listen("tcp", runtimecfg.Env("GRPC_ADDR", ":50051"))
 	if err != nil {
 		log.Fatal(err)
@@ -26,7 +27,7 @@ func main() {
 	srv := grpc.NewServer(grpc.Creds(runtimecfg.Credentials()), grpc.MaxRecvMsgSize(64<<10))
 	control.RegisterControlServer(srv, hub)
 	mux := http.NewServeMux()
-	if os.Getenv("OBSERVATIONS") == "1" {
+	if observations {
 		mux.HandleFunc("GET /observations", hub.Observations)
 	}
 	runtimecfg.Serve(ctx, mux, func() bool { return true })

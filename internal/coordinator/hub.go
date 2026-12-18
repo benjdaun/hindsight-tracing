@@ -43,15 +43,25 @@ type group struct {
 	pending map[string]delivery
 	last    time.Duration
 	missed  int
+	hops    map[string]hop
+}
+type hop struct {
+	From   string `json:"from"`
+	To     string `json:"to"`
+	Sent   bool   `json:"sent"`
+	Missed bool   `json:"missed"`
 }
 type Hub struct {
 	control.UnimplementedControlServer
-	mu     sync.Mutex
-	agents map[string]*session
-	groups map[[32]byte]*group
+	mu          sync.Mutex
+	agents      map[string]*session
+	groups      map[[32]byte]*group
+	observeHops bool
 }
 
-func New() *Hub { return &Hub{agents: make(map[string]*session), groups: make(map[[32]byte]*group)} }
+func New(observeHops bool) *Hub {
+	return &Hub{agents: make(map[string]*session), groups: make(map[[32]byte]*group), observeHops: observeHops}
+}
 
 func (h *Hub) Connect(stream control.Control_ConnectServer) error {
 	hello, err := stream.Recv()
@@ -115,6 +125,9 @@ func (h *Hub) accept(id string, f *control.Frame, now time.Time) {
 			return
 		}
 		g = &group{sel: f.Selection, expires: now.Add(remember), seen: map[string]bool{}, pending: map[string]delivery{}}
+		if h.observeHops {
+			g.hops = make(map[string]hop)
+		}
 		h.groups[key] = g
 		traversals.Inc()
 	}
@@ -142,6 +155,9 @@ func (h *Hub) accept(id string, f *control.Frame, now time.Time) {
 			overflow.Inc()
 			break
 		}
+		if g.hops != nil && len(g.hops) < MaxAgents {
+			g.hops[dest] = hop{From: hex.EncodeToString([]byte(id)), To: hex.EncodeToString(neighbor)}
+		}
 		h.route(g, dest, delivery{deadline: now.Add(retryWindow)}, now)
 	}
 }
@@ -149,6 +165,10 @@ func (h *Hub) route(g *group, id string, d delivery, now time.Time) {
 	if s := h.agents[id]; s != nil {
 		select {
 		case s.send <- g.sel:
+			if edge, ok := g.hops[id]; ok && !edge.Sent {
+				edge.Sent = true
+				g.hops[id] = edge
+			}
 		default:
 		}
 	}
@@ -167,6 +187,10 @@ func (h *Hub) sweep(now time.Time) {
 			if !now.Before(d.deadline) {
 				delete(g.pending, id)
 				g.missed++
+				if edge, ok := g.hops[id]; ok {
+					edge.Missed = true
+					g.hops[id] = edge
+				}
 				abandoned.Inc()
 			} else if !now.Before(d.next) {
 				h.route(g, id, d, now)
@@ -191,17 +215,33 @@ func (h *Hub) Run(ctx context.Context) {
 // private admin listener. Time includes acknowledgement back to the hub.
 func (h *Hub) Observations(w http.ResponseWriter, r *http.Request) {
 	type row struct {
-		Trace     string `json:"trace"`
-		Reason    string `json:"reason"`
-		Protected int    `json:"protected"`
-		Pending   int    `json:"pending"`
-		Missed    int    `json:"missed"`
-		Micros    int64  `json:"micros"`
+		Trace     string   `json:"trace"`
+		Reason    string   `json:"reason"`
+		Protected int      `json:"protected"`
+		Pending   int      `json:"pending"`
+		Missed    int      `json:"missed"`
+		Micros    int64    `json:"micros"`
+		Agents    []string `json:"agents,omitempty"`
+		Hops      []hop    `json:"hops,omitempty"`
 	}
+	trace := r.URL.Query().Get("trace")
 	h.mu.Lock()
 	rows := make([]row, 0, len(h.groups))
 	for _, g := range h.groups {
-		rows = append(rows, row{hex.EncodeToString(g.sel.TraceId), g.sel.Reason, len(g.seen), len(g.pending), g.missed, g.last.Microseconds()})
+		id := hex.EncodeToString(g.sel.TraceId)
+		if trace != "" && id != trace {
+			continue
+		}
+		result := row{Trace: id, Reason: g.sel.Reason, Protected: len(g.seen), Pending: len(g.pending), Missed: g.missed, Micros: g.last.Microseconds()}
+		if trace != "" && g.hops != nil {
+			for agent := range g.seen {
+				result.Agents = append(result.Agents, hex.EncodeToString([]byte(agent)))
+			}
+			for _, edge := range g.hops {
+				result.Hops = append(result.Hops, edge)
+			}
+		}
+		rows = append(rows, result)
 	}
 	h.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")

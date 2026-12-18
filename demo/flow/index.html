@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hindsight Trace Flow</title>
+  <link rel="stylesheet" href="/flow.css">
+  <script defer src="/flow.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Hindsight Trace Flow</h1>
+    <label>Deployment
+      <select id="target"><option value="compose">Docker Compose</option><option value="kind">Kubernetes (kind)</option></select>
+    </label>
+  </header>
+  <div class="controls">
+    <button id="normal" class="primary">Record request</button>
+    <button id="recover" disabled>Recover request</button>
+    <button id="error">Inventory error</button>
+    <button id="slow">Slow lookup</button>
+    <button id="fanout">Parallel calls</button>
+  </div>
+  <section class="flow" aria-label="Trace data flow">
+    <div class="flow-label">Application RPCs</div>
+    <div class="path applications">
+      <div class="node" id="gateway">Gateway</div><span class="arrow">→</span>
+      <div class="node" id="orders">Orders</div><span class="arrow">→</span>
+      <div class="node" id="inventory">Inventory</div>
+    </div>
+    <div class="path vertical">
+      <span>↓ Shared memory</span><span>↓ Shared memory</span><span>↓ Shared memory</span>
+    </div>
+    <div class="path applications">
+      <div class="node" id="gateway-agent">Gateway sidecar</div><span></span>
+      <div class="node" id="orders-agent">Orders sidecar</div><span></span>
+      <div class="node" id="inventory-agent">Inventory sidecar</div>
+    </div>
+    <div class="paths">
+      <div class="branch" id="control-branch"><span>↕ Breadcrumbs and recovery</span><div class="node" id="coordinator">Coordinator</div></div>
+      <div class="branch" id="export-branch"><span>↓ OTLP spans</span><div class="node" id="collector">Collector</div><span>↓ OTLP</span><div class="node" id="jaeger">Jaeger</div></div>
+    </div>
+  </section>
+  <section class="details" aria-label="Selected trace">
+    <div class="trace-heading"><h2>Selected trace</h2><a id="jaeger-link" hidden target="_blank" rel="noopener">Open in Jaeger ↗</a></div>
+    <code id="trace-id">—</code>
+    <p id="status" role="status">Start with an ordinary request or trigger an inventory error.</p>
+    <div class="observations">
+      <div><h3>Coordinator</h3><p id="control-state">—</p><ul id="hops"></ul></div>
+      <div><h3>Forwarded spans</h3><p id="export-state">—</p><ul id="agents"></ul></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

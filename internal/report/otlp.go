@@ -25,24 +25,26 @@ import (
 )
 
 type Exporter struct {
-	pool   *pool.Pool
-	meta   *resource.Resource
-	cc     *grpc.ClientConn
-	client collect.TraceServiceClient
+	pool    *pool.Pool
+	meta    *resource.Resource
+	agentID *common.KeyValue
+	cc      *grpc.ClientConn
+	client  collect.TraceServiceClient
 }
 
-func New(p *pool.Pool, service, addr string, extra map[string]string) (*Exporter, error) {
+func New(p *pool.Pool, service, addr, agentID string, extra map[string]string) (*Exporter, error) {
 	cc, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		return nil, err
 	}
-	meta := &resource.Resource{Attributes: []*common.KeyValue{attr("service.name", service)}}
+	identity := attr("hindsight.agent.id", agentID)
+	meta := &resource.Resource{Attributes: []*common.KeyValue{attr("service.name", service), identity}}
 	for k, v := range extra {
 		if v != "" {
 			meta.Attributes = append(meta.Attributes, attr(k, v))
 		}
 	}
-	return &Exporter{p, meta, cc, collect.NewTraceServiceClient(cc)}, nil
+	return &Exporter{p, meta, identity, cc, collect.NewTraceServiceClient(cc)}, nil
 }
 func (e *Exporter) Close() error { return e.cc.Close() }
 
@@ -54,6 +56,12 @@ func (e *Exporter) decode(r pool.Record, data []byte) ([]*trace.ResourceSpans, e
 		var req collect.ExportTraceServiceRequest
 		if err := proto.Unmarshal(data, &req); err != nil {
 			return nil, err
+		}
+		for _, rs := range req.ResourceSpans {
+			if rs.Resource == nil {
+				rs.Resource = &resource.Resource{}
+			}
+			setResourceAttribute(rs.Resource, e.agentID)
 		}
 		return req.ResourceSpans, nil
 	}
@@ -83,6 +91,16 @@ func (e *Exporter) decode(r pool.Record, data []byte) ([]*trace.ResourceSpans, e
 		Resource:   e.meta,
 		ScopeSpans: []*trace.ScopeSpans{{Scope: &common.InstrumentationScope{Name: "hindsight.direct"}, Spans: spans}},
 	}}, nil
+}
+
+func setResourceAttribute(r *resource.Resource, attr *common.KeyValue) {
+	for i, existing := range r.Attributes {
+		if existing.GetKey() == attr.Key {
+			r.Attributes[i] = attr
+			return
+		}
+	}
+	r.Attributes = append(r.Attributes, attr)
 }
 
 func rawSpan(tid pool.ID, meta, data []byte) *trace.Span {
