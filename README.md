@@ -109,12 +109,13 @@ restarts selected demo services. `make quality` checks control latency,
 1% head sampling against tracing disabled and writes to `.local/benchmark*`.
 Run `make demo` afterwards to return to the 0% demo policy.
 
-Results and raw samples are in [bench/results](bench/results). With 16
+See the [performance guide](docs/performance.md) for bottlenecks, implementation
+changes and reproduction steps. These [runs](bench/results) predate Grafana. With 16
 clients and a 10 ms simulated lookup, the tuned five-pair run passed both
 5% gates. The [longer confirmation](bench/results/05-notes.md) measured
 0.99% throughput loss and 6.92% higher p99, missing the latency target.
-The [zero-delay stress run](bench/results/04-notes.md) lost 41.21% peak
-throughput. The [quality run](bench/results/04-quality.json) averaged
+Zero-delay throughput loss was [41.21%](bench/results/04-notes.md) and
+[51.16% on repeat](bench/results/05-confirm-stress.jsonl). The [quality run](bench/results/04-quality.json) averaged
 0.545 µs per packed raw event and 1.357 ms p99 to acknowledge protection.
 Those are different measurements from end-to-end request time.
 
