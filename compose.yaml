@@ -25,6 +25,7 @@ x-app: &app
   image: hindsight-app:dev
   pull_policy: never
   environment: &app-env
+    GC_TUNE: ${GC_TUNE:-0}
     HEAD_RATE: ${HEAD_RATE:-0}
     SLOW_MS: "150"
 
@@ -81,17 +82,17 @@ services:
   plain-gateway:
     <<: *app
     profiles: [bench]
-    environment: {SERVICE_NAME: gateway, TRACING: "0", DOWNSTREAM: "http://plain-orders:8000"}
+    environment: {<<: *app-env, SERVICE_NAME: gateway, TRACING: "0", DOWNSTREAM: "http://plain-orders:8000"}
     depends_on: [plain-orders]
   plain-orders:
     <<: *app
     profiles: [bench]
-    environment: {SERVICE_NAME: orders, TRACING: "0", DOWNSTREAM: "http://plain-inventory:8000"}
+    environment: {<<: *app-env, SERVICE_NAME: orders, TRACING: "0", DOWNSTREAM: "http://plain-inventory:8000"}
     depends_on: [plain-inventory]
   plain-inventory:
     <<: *app
     profiles: [bench]
-    environment: {SERVICE_NAME: inventory, TRACING: "0"}
+    environment: {<<: *app-env, SERVICE_NAME: inventory, TRACING: "0"}
   load:
     image: hindsight-control:dev
     pull_policy: never

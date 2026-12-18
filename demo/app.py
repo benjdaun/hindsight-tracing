@@ -1,6 +1,7 @@
 """The same dummy application runs in three roles. No agent RPCs here."""
 
 import asyncio
+import gc
 import os
 import time
 from contextlib import asynccontextmanager, nullcontext
@@ -48,11 +49,38 @@ if ENABLED:
 tracer = trace.get_tracer("checkout")
 
 
+pauses = [
+    {"collections": 0, "total_ns": 0, "max_ns": 0, "over_1ms": 0} for _ in range(3)
+]
+gc_start = 0
+
+
+def observe_gc(phase, info):
+    global gc_start
+    if phase == "start":
+        gc_start = time.perf_counter_ns()
+    else:
+        elapsed = time.perf_counter_ns() - gc_start
+        row = pauses[info["generation"]]
+        row["collections"] += 1
+        row["total_ns"] += elapsed
+        row["max_ns"] = max(row["max_ns"], elapsed)
+        row["over_1ms"] += int(elapsed > 1000000)
+
+
 @asynccontextmanager
 async def lifespan(app):
+    if os.getenv("GC_TUNE") == "1":
+        gc.collect()
+        gc.freeze()
+        gc.set_threshold(10000, 10, 10)
+    gc.callbacks.append(observe_gc)
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=3)) as session:
         app.state.http = session
-        yield
+        try:
+            yield
+        finally:
+            gc.callbacks.remove(observe_gc)
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -63,6 +91,7 @@ async def health():
     identity = client.pool.identity
     return {
         "role": ROLE,
+        "gc": pauses,
         "tracing": ENABLED,
         "head": HEAD,
         "agent": identity.hex() if identity else None,
