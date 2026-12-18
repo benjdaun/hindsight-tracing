@@ -9,6 +9,7 @@ import time
 from ._ring import write, writer
 
 RAW, OTLP, BREADCRUMB, TRIGGER = range(1, 5)
+SPAN = 6
 
 
 _process = object()

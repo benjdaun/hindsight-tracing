@@ -35,7 +35,7 @@ func run() error {
 		return err
 	}
 	defer p.Close()
-	exp, err := report.New(p, runtimecfg.Env("SERVICE_NAME", "demo"), runtimecfg.Env("OTLP_ADDR", "collector:4317"))
+	exp, err := report.New(p, runtimecfg.Env("SERVICE_NAME", "demo"), runtimecfg.Env("OTLP_ADDR", "collector:4317"), map[string]string{"k8s.pod.name": os.Getenv("POD_NAME"), "service.instance.id": os.Getenv("POD_UID")})
 	if err != nil {
 		return err
 	}

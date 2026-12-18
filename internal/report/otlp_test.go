@@ -8,7 +8,7 @@ import (
 )
 
 func TestPacked(t *testing.T) {
-	e := &Exporter{service: "test"}
+	e := &Exporter{}
 	r := pool.Record{Trace: pool.ID{1}, Kind: pool.Packed}
 	raw := make([]byte, 23)
 	binary.LittleEndian.PutUint32(raw, 3)

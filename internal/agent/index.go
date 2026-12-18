@@ -131,7 +131,7 @@ func (x *index) ingest(r pool.Record, now time.Time) {
 		for g := range e.groups {
 			x.announce(g)
 		}
-	case pool.Raw, pool.OTLP, pool.Packed:
+	case pool.Raw, pool.OTLP, pool.Packed, pool.Span:
 		e := x.get(r.Trace, now)
 		e.records = append(e.records, r)
 		x.held += r.Count()

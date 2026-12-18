@@ -38,3 +38,8 @@ Flush on rollover, explicit flush, local trigger or request end. Large
 events use the fragmented kind 1 path. A crash can lose the final
 unpublished slot of each open writer. Keep begin/end paired, preferably
 with the Python context manager.
+
+Kind 6 is a serialized OTLP Span emitted by the optional Python HTTP
+recorder. The Go exporter supplies the local service and pod resource
+and scope. This path avoids constructing a ResourceSpans tree on every
+request. The ordinary OTel SpanProcessor continues to use kind 2.

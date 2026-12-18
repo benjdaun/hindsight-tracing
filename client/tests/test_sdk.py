@@ -113,3 +113,24 @@ def test_lateral_and_windows():
     for i in range(10):
         rare(i)
     assert len(rare.counts) == 3
+
+
+def test_direct_recorder():
+    from hindsight.direct import HTTPRecorder
+    from hindsight.pool import SPAN
+    from opentelemetry.proto.trace.v1.trace_pb2 import Span
+
+    a, b = Client(Fake()), Client(Fake(b"b" * 32))
+    headers = {}
+    with HTTPRecorder(a).server("entry") as parent:
+        with parent.child() as child:
+            child.inject(headers)
+            with HTTPRecorder(b).server("remote", headers) as remote:
+                remote.record_exception(ValueError("fault"))
+    assert headers["traceparent"].endswith("-00")
+    assert b.pool.records[0][1] == BREADCRUMB
+    assert b.pool.records[-1][3] == b"exception"
+    pb = Span.FromString(next(row[2] for row in b.pool.records if row[1] == SPAN))
+    assert pb.parent_span_id == child.id and pb.trace_id == parent.trace_id
+    assert pb.events[0].name == "exception"
+    assert pb.end_time_unix_nano >= pb.start_time_unix_nano

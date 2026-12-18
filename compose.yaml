@@ -26,6 +26,7 @@ x-app: &app
   pull_policy: never
   environment: &app-env
     GC_TUNE: ${GC_TUNE:-1}
+    RECORDER: ${RECORDER:-otel}
     HEAD_RATE: ${HEAD_RATE:-0}
     SLOW_MS: "150"
 

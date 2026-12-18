@@ -25,18 +25,24 @@ import (
 )
 
 type Exporter struct {
-	pool    *pool.Pool
-	service string
-	cc      *grpc.ClientConn
-	client  collect.TraceServiceClient
+	pool   *pool.Pool
+	meta   *resource.Resource
+	cc     *grpc.ClientConn
+	client collect.TraceServiceClient
 }
 
-func New(p *pool.Pool, service, addr string) (*Exporter, error) {
+func New(p *pool.Pool, service, addr string, extra map[string]string) (*Exporter, error) {
 	cc, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		return nil, err
 	}
-	return &Exporter{p, service, cc, collect.NewTraceServiceClient(cc)}, nil
+	meta := &resource.Resource{Attributes: []*common.KeyValue{attr("service.name", service)}}
+	for k, v := range extra {
+		if v != "" {
+			meta.Attributes = append(meta.Attributes, attr(k, v))
+		}
+	}
+	return &Exporter{p, meta, cc, collect.NewTraceServiceClient(cc)}, nil
 }
 func (e *Exporter) Close() error { return e.cc.Close() }
 
@@ -52,7 +58,13 @@ func (e *Exporter) decode(r pool.Record, data []byte) ([]*trace.ResourceSpans, e
 		return req.ResourceSpans, nil
 	}
 	var spans []*trace.Span
-	if r.Kind == pool.Packed {
+	if r.Kind == pool.Span {
+		s := new(trace.Span)
+		if err := proto.Unmarshal(data, s); err != nil {
+			return nil, err
+		}
+		spans = []*trace.Span{s}
+	} else if r.Kind == pool.Packed {
 		for len(data) > 0 {
 			if len(data) < 20 {
 				return nil, fmt.Errorf("short event header")
@@ -68,8 +80,8 @@ func (e *Exporter) decode(r pool.Record, data []byte) ([]*trace.ResourceSpans, e
 		spans = []*trace.Span{rawSpan(r.Trace, r.Extra[:16], data)}
 	}
 	return []*trace.ResourceSpans{{
-		Resource:   &resource.Resource{Attributes: []*common.KeyValue{attr("service.name", e.service)}},
-		ScopeSpans: []*trace.ScopeSpans{{Spans: spans}},
+		Resource:   e.meta,
+		ScopeSpans: []*trace.ScopeSpans{{Scope: &common.InstrumentationScope{Name: "hindsight.direct"}, Spans: spans}},
 	}}, nil
 }
 

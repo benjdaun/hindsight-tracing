@@ -19,6 +19,7 @@ const (
 	Breadcrumb
 	Trigger
 	Packed
+	Span
 )
 const (
 	header     = 4096

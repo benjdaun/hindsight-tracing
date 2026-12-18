@@ -64,6 +64,10 @@ spec:
           env:
             - {name: CLUSTER_ID, value: kind-hindsight}
             - {name: SERVICE_NAME, value: "@ROLE@"}
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: POD_UID
+              valueFrom: {fieldRef: {fieldPath: metadata.uid}}
             - {name: TLS_DIR, value: /tls}
             - {name: GOMEMLIMIT, value: 128MiB}
             - {name: GOMAXPROCS, value: "2"}

@@ -11,6 +11,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from hindsight import Client, Pool
 from hindsight.detectors import TriggerSet
+from hindsight.direct import HTTPRecorder
 from hindsight.otel import HindsightPropagator, HindsightSampler, HindsightSpanProcessor
 from opentelemetry import trace
 from opentelemetry.sdk.resources import Resource
@@ -39,7 +40,12 @@ client = Client(Pool(os.getenv("POOL_PATH", "/run/hindsight/pool")))
 propagator = HindsightPropagator(client)
 queue = TriggerSet(client, lambda blocked: blocked, "queue", previous=3)
 processor = HindsightSpanProcessor(client, slow_ms=SLOW_MS)
-if ENABLED:
+direct = (
+    HTTPRecorder(client, HEAD, SLOW_MS)
+    if ENABLED and os.getenv("RECORDER") == "direct"
+    else None
+)
+if ENABLED and not direct:
     provider = TracerProvider(
         resource=Resource.create({"service.name": ROLE}),
         sampler=HindsightSampler(ParentBased(TraceIdRatioBased(HEAD))),
@@ -93,6 +99,7 @@ async def health():
         "role": ROLE,
         "gc": pauses,
         "tracing": ENABLED,
+        "recorder": "direct" if direct else "otel",
         "head": HEAD,
         "agent": identity.hex() if identity else None,
         "unavailable": client.pool.unavailable,
@@ -100,15 +107,18 @@ async def health():
     }
 
 
-async def call(scenario, delay, tid):
+async def call(scenario, delay, tid, parent):
     headers = {}
-    span = (
-        tracer.start_as_current_span("call dependency", kind=SpanKind.CLIENT)
-        if ENABLED
-        else nullcontext()
-    )
+    if direct:
+        span = parent.child()
+    elif ENABLED:
+        span = tracer.start_as_current_span("call dependency", kind=SpanKind.CLIENT)
+    else:
+        span = nullcontext()
     with span:
-        if ENABLED:
+        if direct:
+            span.inject(headers)
+        elif ENABLED:
             propagator.inject(headers)
         url = f"{NEXT}/demo/{scenario}?delay={delay}"
         async with app.state.http.get(url, headers=headers) as response:
@@ -127,12 +137,12 @@ async def checkout(scenario, delay, tid, span):
             queue.sample(tid, scenario == "queue")
         if scenario == "fanout":
             result = await asyncio.gather(
-                call("normal", delay, tid), call("normal", delay, tid)
+                call("normal", delay, tid, span), call("normal", delay, tid, span)
             )
             client.trigger("fanout")
             return result
     if NEXT:
-        result = await call(scenario, delay, tid)
+        result = await call(scenario, delay, tid, span)
         if ROLE == "gateway" and scenario == "after":
             client.trigger("after")
         return result
@@ -153,7 +163,8 @@ async def checkout(scenario, delay, tid, span):
             return "fallback"
     if scenario == "raw" and span:
         client.tracepoint(
-            b"inventory snapshot", span.get_span_context().span_id.to_bytes(8)
+            b"inventory snapshot",
+            span.id if direct else span.get_span_context().span_id.to_bytes(8),
         )
         client.trigger("raw")
     return "available"
@@ -168,17 +179,22 @@ async def demo(scenario: str, request: Request, delay: int = 10):
         return JSONResponse({"trace_id": "0" * 32, "result": result})
 
     # Never accept internal routing hints from the public demo ingress.
-    ctx = None
+    incoming = None
     if ROLE != "gateway":
-        ctx = propagator.extract(request.headers)
+        incoming = request.headers
     elif scenario == "head":
-        ctx = propagator.w3c.extract(
-            {"traceparent": f"00-{os.urandom(16).hex()}-0000000000000001-01"}
+        incoming = {"traceparent": f"00-{os.urandom(16).hex()}-0000000000000001-01"}
+    if direct:
+        server = direct.server(ROLE, incoming, {"demo.scenario": scenario})
+    else:
+        server = tracer.start_as_current_span(
+            ROLE,
+            context=propagator.extract(incoming) if incoming else None,
+            kind=SpanKind.SERVER,
+            attributes={"demo.scenario": scenario},
         )
-    with tracer.start_as_current_span(
-        ROLE, context=ctx, kind=SpanKind.SERVER, attributes={"demo.scenario": scenario}
-    ) as span:
-        tid = span.get_span_context().trace_id.to_bytes(16)
+    with server as span:
+        tid = span.trace_id if direct else span.get_span_context().trace_id.to_bytes(16)
         with client.trace(tid):
             result = await checkout(scenario, delay, tid, span)
             headers = {}

@@ -43,7 +43,7 @@ static PyObject *write_record(PyObject *self, PyObject *args) {
 
     char *base = view.buf;
     if (!geometry(&view) || id_len != 16 || extra_len > 32 ||
-        kind < 1 || kind > 4) goto invalid;
+        (kind < 1 || kind > 6 || kind == 5)) goto invalid;
     const uint64_t n = u32(base + 8), width = u32(base + 12);
     uint64_t r = atomic_load_explicit(AT(FREE_R), memory_order_relaxed);
     uint64_t w = atomic_load_explicit(AT(DONE_W), memory_order_relaxed);
