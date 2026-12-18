@@ -1,0 +1,144 @@
+{
+  "load": {
+    "Mode": "on",
+    "DelayMS": 10,
+    "Users": 16,
+    "Requests": 20493,
+    "Errors": 0,
+    "Seconds": 16.004428883,
+    "RPS": 1280.4580625659057,
+    "P50MS": 12.002,
+    "P95MS": 13.732292,
+    "P99MS": 21.827708
+  },
+  "probes": [
+    {
+      "target_s": 1,
+      "observed_s": [
+        1.007,
+        1.003,
+        1.002,
+        1.003,
+        1.006
+      ],
+      "spans": [
+        5,
+        5,
+        5,
+        5,
+        5
+      ],
+      "complete": 5
+    },
+    {
+      "target_s": 5,
+      "observed_s": [
+        5.003,
+        5.006,
+        5.004,
+        5.004,
+        5.002
+      ],
+      "spans": [
+        5,
+        5,
+        5,
+        5,
+        5
+      ],
+      "complete": 5
+    },
+    {
+      "target_s": 7,
+      "observed_s": [
+        7.004,
+        7.005,
+        7.004,
+        7.004,
+        7.006
+      ],
+      "spans": [
+        5,
+        5,
+        5,
+        5,
+        5
+      ],
+      "complete": 5
+    },
+    {
+      "target_s": 8,
+      "observed_s": [
+        8.007,
+        8.005,
+        8.006,
+        8.002,
+        8.004
+      ],
+      "spans": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "complete": 0
+    },
+    {
+      "target_s": 10,
+      "observed_s": [
+        10.002,
+        10.005,
+        10.006,
+        10.002,
+        10.005
+      ],
+      "spans": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "complete": 0
+    },
+    {
+      "target_s": 12,
+      "observed_s": [
+        12.007,
+        12.005,
+        12.004,
+        12.003,
+        12.001
+      ],
+      "spans": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "complete": 0
+    }
+  ],
+  "agents": [
+    {
+      "last_eviction_age_s": 7.403090671,
+      "evictions": 10698,
+      "dropped": 0,
+      "failed": 0
+    },
+    {
+      "last_eviction_age_s": 7.40513867,
+      "evictions": 20507,
+      "dropped": 0,
+      "failed": 0
+    },
+    {
+      "last_eviction_age_s": 14.953165299,
+      "evictions": 20506,
+      "dropped": 0,
+      "failed": 0
+    }
+  ]
+}

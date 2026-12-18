@@ -1,0 +1,38 @@
+{
+  "gateway": {
+    "failures": 0,
+    "unavailable": 0,
+    "tracing": true,
+    "recorder": "otel"
+  },
+  "orders": {
+    "failures": 0,
+    "unavailable": 0,
+    "tracing": true,
+    "recorder": "otel"
+  },
+  "inventory": {
+    "failures": 0,
+    "unavailable": 0,
+    "tracing": true,
+    "recorder": "otel"
+  },
+  "plain-gateway": {
+    "failures": 0,
+    "unavailable": 0,
+    "tracing": false,
+    "recorder": "otel"
+  },
+  "plain-orders": {
+    "failures": 0,
+    "unavailable": 0,
+    "tracing": false,
+    "recorder": "otel"
+  },
+  "plain-inventory": {
+    "failures": 0,
+    "unavailable": 0,
+    "tracing": false,
+    "recorder": "otel"
+  }
+}
