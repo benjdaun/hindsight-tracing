@@ -1,0 +1,152 @@
+{
+  "gateway": {
+    "gc": [
+      {
+        "collections": 706,
+        "total_ns": 106230048,
+        "max_ns": 598042,
+        "over_1ms": 0
+      },
+      {
+        "collections": 64,
+        "total_ns": 14175168,
+        "max_ns": 2037459,
+        "over_1ms": 1
+      },
+      {
+        "collections": 5,
+        "total_ns": 51574083,
+        "max_ns": 12114334,
+        "over_1ms": 5
+      }
+    ],
+    "failures": 0,
+    "unavailable": 0,
+    "tracing": true
+  },
+  "orders": {
+    "gc": [
+      {
+        "collections": 1682,
+        "total_ns": 151405564,
+        "max_ns": 1162000,
+        "over_1ms": 1
+      },
+      {
+        "collections": 152,
+        "total_ns": 23611124,
+        "max_ns": 621500,
+        "over_1ms": 0
+      },
+      {
+        "collections": 13,
+        "total_ns": 122428832,
+        "max_ns": 13708542,
+        "over_1ms": 13
+      }
+    ],
+    "failures": 0,
+    "unavailable": 0,
+    "tracing": true
+  },
+  "inventory": {
+    "gc": [
+      {
+        "collections": 1175,
+        "total_ns": 83081439,
+        "max_ns": 856833,
+        "over_1ms": 0
+      },
+      {
+        "collections": 106,
+        "total_ns": 10466756,
+        "max_ns": 717583,
+        "over_1ms": 0
+      },
+      {
+        "collections": 9,
+        "total_ns": 84943210,
+        "max_ns": 11383917,
+        "over_1ms": 9
+      }
+    ],
+    "failures": 0,
+    "unavailable": 0,
+    "tracing": true
+  },
+  "plain-gateway": {
+    "gc": [
+      {
+        "collections": 611,
+        "total_ns": 84614637,
+        "max_ns": 361083,
+        "over_1ms": 0
+      },
+      {
+        "collections": 55,
+        "total_ns": 8865874,
+        "max_ns": 293959,
+        "over_1ms": 0
+      },
+      {
+        "collections": 5,
+        "total_ns": 53222418,
+        "max_ns": 13008584,
+        "over_1ms": 5
+      }
+    ],
+    "failures": 0,
+    "unavailable": 0,
+    "tracing": false
+  },
+  "plain-orders": {
+    "gc": [
+      {
+        "collections": 1306,
+        "total_ns": 122675472,
+        "max_ns": 311583,
+        "over_1ms": 0
+      },
+      {
+        "collections": 118,
+        "total_ns": 15465167,
+        "max_ns": 285750,
+        "over_1ms": 0
+      },
+      {
+        "collections": 10,
+        "total_ns": 107744083,
+        "max_ns": 15650083,
+        "over_1ms": 10
+      }
+    ],
+    "failures": 0,
+    "unavailable": 0,
+    "tracing": false
+  },
+  "plain-inventory": {
+    "gc": [
+      {
+        "collections": 828,
+        "total_ns": 62804251,
+        "max_ns": 376500,
+        "over_1ms": 0
+      },
+      {
+        "collections": 75,
+        "total_ns": 6164253,
+        "max_ns": 198416,
+        "over_1ms": 0
+      },
+      {
+        "collections": 5,
+        "total_ns": 51515707,
+        "max_ns": 12675375,
+        "over_1ms": 5
+      }
+    ],
+    "failures": 0,
+    "unavailable": 0,
+    "tracing": false
+  }
+}
