@@ -13,8 +13,3 @@ dependencies = [
 
 [tool.setuptools]
 packages = ["hindsight"]
-
-[[tool.setuptools.ext-modules]]
-name = "hindsight._ring"
-sources = ["native/ring.c"]
-extra-compile-args = ["-std=c11", "-O3"]

@@ -1,45 +1,46 @@
-# Pool ABI v1
+# Local socket protocol
 
-A CPython process holds a nonblocking exclusive flock on the mapped inode.
-Its GIL and C call serialize producers. Only the Go event loop recycles
-slots. Start new worker processes after forking with distinct pool paths.
-A new sidecar atomically replaces the pool inode. Old records are ephemeral.
+Python and Go share a private directory at `/run/hindsight`. The agent
+listens on `pool.sock` (Unix stream) and atomically replaces `pool.id` with
+its 16-byte cluster ID and 16-byte random instance ID. Both containers use
+UID 10001. Keep the volume private to this pod. There is no authentication
+inside this boundary. Deploy client and agent together when changing formats.
 
-All numbers are unsigned little endian on 64-bit hosts. The 4096-byte header
-contains magic HIND0001, u32 slot count N, u32 width W, 16-byte cluster ID
-and 16-byte random agent ID. At offsets 64, 128, 192, 256 and 320 are aligned
-u64 free read, free write, complete read, complete write and drop counters.
-C11 release/acquire operations pair with Go sequentially consistent atomics.
-The free ID ring starts at offset 4096 with N u32 entries. The complete ring
-follows with 2N descriptors of 64 bytes, then N payload slots of W bytes.
+Each Python thread opens its own nonblocking stream. Multiple processes
+can use the same agent. After fork the child opens its own connection.
+Workers check the identity file every 250 ms on use. A reconnect window
+can lose records or leave an old breadcrumb. Each send submits one complete
+frame. A short send discards the stream so a later record cannot complete
+a partial one. A full socket drops the record. Successful send means the
+kernel accepted the bytes. There is no application acknowledgement.
+
+All fields use little-endian integers. IDs retain W3C byte order.
 
 | Offset | Field |
-| --- | --- |
-| 0 | trace ID, 16 bytes in W3C byte order |
-| 16 | kind (1 raw, 2 OTLP, 3 breadcrumb, 4 trigger) |
-| 17 | first and last bits (1 and 2) |
-| 20 | u32 length, zero consumes no slot |
-| 24 | u32 slot index |
-| 32 | first fragment only, raw Unix ns, neighbor identity or zero-padded reason |
+| ---: | --- |
+| 0 | u32 payload length, maximum 65,536 bytes |
+| 4 | 16-byte trace ID |
+| 20 | u8 kind |
+| 21 | 32 bytes of zero-padded metadata |
+| 53 | payload |
 
-Trigger payload holds up to 100 related 16-byte IDs. OTLP payload is a
-serialized ExportTraceServiceRequest. A producer checks both rings, copies
-all fragments, advances the free reader and publishes the complete writer
-once. Insufficient space increments drops without publishing partial data.
-Only committed records are recoverable. An app crash between the two cursor
-stores can strand the reserved IDs until generation replacement. The agent
-never recycles a reporter's slots until the reporter returns ownership.
+| Kind | Metadata | Payload |
+| --- | --- | --- |
+| 1 raw | u64 Unix ns and 8-byte parent | event bytes |
+| 2 OTLP | empty | serialized ExportTraceServiceRequest |
+| 3 breadcrumb | neighbor identity | empty |
+| 4 trigger | ASCII reason | up to 100 related 16-byte trace IDs |
+| 5 packed | empty | repeated u32 length, u64 Unix ns, 8-byte parent, event bytes |
+| 6 direct | empty | serialized OTLP Span, enriched in Go |
 
-Kind 5 packs raw events from the same active request into a slot. Each
-event is u32 payload length, u64 Unix nanoseconds, 8 parent bytes, then
-the payload. The producer reserves one complete descriptor per open slot
-(counter at offset 384) and releases that reservation at publication.
-Flush on rollover, explicit flush, local trigger or request end. Large
-events use the fragmented kind 1 path. A crash can lose the final
-unpublished slot of each open writer. Keep begin/end paired, preferably
-with the Python context manager.
+The raw writer batches up to 2 KiB per request and flushes on rollover,
+local trigger, explicit flush or request end. A crash can lose an open batch.
+Larger events use kind 1. The full OTel processor publishes each ended span.
 
-Kind 6 is a serialized OTLP Span emitted by the optional Python HTTP
-recorder. The Go exporter supplies the local service and pod resource
-and scope. This path avoids constructing a ResourceSpans tree on every
-request. The ordinary OTel SpanProcessor continues to use kind 2.
+Go admits up to 64 streams and queues 256 complete frames. Backpressure
+stays in the socket when the queue fills. The agent splits payloads across
+private Go slots, reserving space for the whole record before copying.
+The event loop owns slot recycling. A reporter borrows immutable slots
+until it returns a result. Restarting the agent loses all buffered history.
+Check both `hindsight_client_dropped_total` (demo worker) and
+`hindsight_dropped_total` (sidecar) when diagnosing missing traces.

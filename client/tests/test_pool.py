@@ -1,59 +1,75 @@
+import socket
 import struct
+import tempfile
+from pathlib import Path
 
+import pytest
+from hindsight import Client
 from hindsight.pool import RAW, Pool
 
 
-def mapping(path, generation):
-    data = bytearray(4096 + 2 * (132 + 128))
-    struct.pack_into("<8sII32s", data, 0, b"HIND0001", 2, 128, generation * 32)
-    struct.pack_into("<Q", data, 128, 2)
-    struct.pack_into("<II", data, 4096, 0, 1)
-    path.write_bytes(data)
+@pytest.fixture
+def path():
+    with tempfile.TemporaryDirectory(dir="/tmp") as d:
+        yield Path(d) / "pool"
 
 
-def test_reconnect(tmp_path):
-    path = tmp_path / "pool"
+def listen(path, identity):
+    server = socket.socket(socket.AF_UNIX)
+    server.bind(str(path) + ".sock")
+    server.listen()
+    server.settimeout(1)
+    path.with_suffix(".id").write_bytes(identity * 32)
+    return server
+
+
+def test_reconnect(path):
     pool = Pool(path)
     assert not pool.publish(bytes(16), RAW, b"missing")
-    mapping(path, b"a")
-    pool.refresh()
-    assert pool.identity == b"a" * 32
-    assert pool.publish(bytes(16), RAW, b"x" * 256)
-    assert not pool.publish(bytes(16), RAW, b"full")
-    replacement = tmp_path / "new"
-    mapping(replacement, b"b")
-    replacement.replace(path)
-    pool.refresh()
-    assert pool.identity == b"b" * 32
-    assert pool.publish(bytes(16), RAW, b"new")
+    for generation in (b"a", b"b"):
+        with listen(path, generation) as server:
+            pool.refresh()
+            assert pool.identity == generation * 32
+            conn, _ = server.accept()
+            with conn:
+                assert pool.publish(bytes(16), RAW, b"new")
+                assert conn.recv(100).endswith(b"new")
+        path.with_suffix(".sock").unlink()
 
 
-def test_descriptor_exhaustion(tmp_path):
-    path = tmp_path / "pool"
-    mapping(path, b"x")
+def test_backpressure(path):
+    with listen(path, b"x") as server:
+        p = Pool(path)
+        conn, _ = server.accept()
+        with conn:
+            assert not p.publish(bytes(16), RAW, b"x" * 65537)
+            assert not all(p.publish(bytes(16), RAW, b"x" * 2048) for _ in range(2048))
+            assert p.unavailable == 2
+
+
+def test_packed_writes(path):
+    with listen(path, b"x") as server:
+        c = Client(Pool(path))
+        conn, _ = server.accept()
+        with conn, c.trace(b"a" * 16):
+            for _ in range(4):
+                assert c.tracepoint(b"0123456789", b"p" * 8)
+            assert c.trigger("check")
+            conn.settimeout(1)
+            with conn.makefile("rb") as stream:
+                frame = stream.read(173)
+                assert struct.unpack_from("<I16sB", frame) == (120, b"a" * 16, 5)
+                assert frame[65:83] == b"p" * 8 + b"0123456789"
+                assert stream.read(53)[20:26] == b"\x04check"
+
+
+def test_short_send_discards_stream(path):
+    class Short:
+        def send(self, frame):
+            return len(frame) - 1
+
     p = Pool(path)
-    assert all(p.publish(bytes(16), 3) for _ in range(4))
-    assert not p.publish(bytes(16), 3)
-
-
-def test_packed_writes_and_control_reservation(tmp_path):
-    from hindsight import Client
-
-    path = tmp_path / "pool"
-    mapping(path, b"x")
-    p = Pool(path)
-    m = p.mapping()
-    c = Client(p)
-    with c.trace(b"a" * 16):
-        for _ in range(4):
-            assert c.tracepoint(b"0123456789", b"p" * 8)
-        assert struct.unpack_from("<Q", m, 256)[0] == 0
-        for _ in range(3):
-            assert p.publish(b"b" * 16, 3)
-        assert not p.publish(b"b" * 16, 3)
-    assert struct.unpack_from("<Q", m, 256)[0] == 4
-    assert struct.unpack_from("<Q", m, 384)[0] == 0
-    offset = 4096 + 8 + 64 * 3
-    assert m[offset + 16] == 5 and struct.unpack_from("<I", m, offset + 20)[0] == 120
-    start = 4096 + 8 + 64 * 4
-    assert m[start + 12 : start + 30] == b"p" * 8 + b"0123456789"
+    p._sock = Short()
+    p._identity = b"x" * 32
+    assert not p.publish(b"a" * 16, RAW, b"payload")
+    assert p._sock is None

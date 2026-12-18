@@ -19,6 +19,6 @@ sys.path.insert(0,"bench")
 from quality import states
 print(json.dumps(states(),indent=2))
 PY
-bench/gc.sh > "$out-gc.json"
+bench/clients.sh > "$out-clients.json"
 docker compose run --rm -T load -delay 0 -rounds "${STRESS_ROUNDS:-3}" -duration 5s | tee "$out-stress.jsonl"
 python3.12 bench/summary.py "$out.jsonl"

@@ -18,14 +18,13 @@ x-agent: &agent
     ALLOW_INSECURE: "1"
     POOL_SLOTS: ${POOL_SLOTS:-65536}
     SLOT_BYTES: ${SLOT_BYTES:-2048}
-    GOMEMLIMIT: 128MiB
+    GOMEMLIMIT: 256MiB
     GOMAXPROCS: 2
 
 x-app: &app
   image: hindsight-app:dev
   pull_policy: never
   environment: &app-env
-    GC_TUNE: ${GC_TUNE:-1}
     RECORDER: ${RECORDER:-otel}
     HEAD_RATE: ${HEAD_RATE:-0}
     SLOW_MS: "150"

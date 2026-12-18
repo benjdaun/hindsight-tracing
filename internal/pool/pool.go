@@ -1,16 +1,16 @@
-// Package pool is the sidecar half of docs/abi.md. A single goroutine
-// drains records and releases their slots. Payload ownership may be handed
-// to a reporter until it acknowledges completion.
+// Package pool transfers complete Unix stream records to a single owner
+// of the agent's bounded slot storage. Reporters borrow immutable slots.
 package pool
 
 import (
+	"bufio"
 	"encoding/binary"
 	"errors"
-	"fmt"
+	"io"
+	"net"
 	"os"
+	"sync"
 	"sync/atomic"
-	"syscall"
-	"unsafe"
 )
 
 const (
@@ -21,24 +21,11 @@ const (
 	Packed
 	Span
 )
-const (
-	header     = 4096
-	descriptor = 64
-	freeR      = 64
-	freeW      = 128
-	doneR      = 192
-	doneW      = 256
-	drops      = 320
-)
+const header = 53
+const maxPayload = 65536
 
 type ID [16]byte
 type Identity [32]byte
-
-type Pool struct {
-	buf                             []byte
-	slots, width, descriptors, data int
-	held                            []bool
-}
 type Part struct{ Index, Size uint32 }
 type Record struct {
 	Trace ID
@@ -57,96 +44,157 @@ func (r Record) Count() int {
 
 var le = binary.LittleEndian
 
-// Create installs a new inode atomically so an old client can never
-// write into a restarted agent's pool.
+type frame struct {
+	record Record
+	data   []byte
+}
+
+type Pool struct {
+	slots, width int
+	free         []uint32
+	buf          []byte
+	held         []bool
+	drops        atomic.Uint64
+	listener     net.Listener
+	stop         chan struct{}
+	incoming     chan *frame
+	cache        sync.Pool
+}
+
 func Create(path string, slots, width int, id Identity) (*Pool, error) {
-	if slots < 2 || slots > 1<<24 || width < 128 || width > 1<<24 || slots%2 != 0 || int64(slots)*(132+int64(width)) > 1<<36 {
+	if slots < 2 || slots > 1<<24 || width < 128 || width > 1<<24 || int64(slots)*int64(width) > 1<<36 {
 		return nil, errors.New("invalid pool geometry")
 	}
-	p := &Pool{slots: slots, width: width, descriptors: header + slots*4, held: make([]bool, slots)}
-	p.data = p.descriptors + slots*2*descriptor
-	f, err := os.OpenFile(path+".new", os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0660)
+	socket := path + ".sock"
+	if info, err := os.Lstat(socket); err == nil && info.Mode()&os.ModeSocket != 0 {
+		if err = os.Remove(socket); err != nil {
+			return nil, err
+		}
+	}
+	listener, err := net.Listen("unix", socket)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	size := p.data + slots*width
-	if err = f.Truncate(int64(size)); err != nil {
-		return nil, err
+	if err = os.WriteFile(path+".new", id[:], 0600); err == nil {
+		err = os.Rename(path+".new", path+".id")
 	}
-	p.buf, err = syscall.Mmap(int(f.Fd()), 0, size, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_SHARED)
 	if err != nil {
+		listener.Close()
 		return nil, err
 	}
-	copy(p.buf, "HIND0001")
-	le.PutUint32(p.buf[8:], uint32(slots))
-	le.PutUint32(p.buf[12:], uint32(width))
-	copy(p.buf[16:], id[:])
+	p := &Pool{slots: slots, width: width, free: make([]uint32, slots), held: make([]bool, slots), buf: make([]byte, slots*width), listener: listener, stop: make(chan struct{}), incoming: make(chan *frame, 256)}
 	for i := range slots {
-		le.PutUint32(p.buf[header+i*4:], uint32(i))
+		p.free[i] = uint32(slots - i - 1)
 	}
-	p.store(freeW, uint64(slots))
-	if err = os.Rename(path+".new", path); err != nil {
-		p.Close()
-		return nil, err
-	}
+	p.cache.New = func() any { return &frame{data: make([]byte, 2048)} }
+	go p.accept()
 	return p, nil
 }
 
-func (p *Pool) Close() error        { return syscall.Munmap(p.buf) }
-func (p *Pool) Capacity() int       { return p.slots }
-func (p *Pool) Width() int          { return p.width }
-func (p *Pool) Available() int      { return int(p.load(freeW) - p.load(freeR)) }
-func (p *Pool) Drops() uint64       { return p.load(drops) }
-func (p *Pool) load(off int) uint64 { return atomic.LoadUint64((*uint64)(unsafe.Pointer(&p.buf[off]))) }
-func (p *Pool) store(off int, v uint64) {
-	atomic.StoreUint64((*uint64)(unsafe.Pointer(&p.buf[off])), v)
+func (p *Pool) accept() {
+	active := make(chan struct{}, 64)
+	for {
+		c, err := p.listener.Accept()
+		if err != nil {
+			return
+		}
+		select {
+		case active <- struct{}{}:
+			go func() {
+				defer func() { c.Close(); <-active }()
+				done := make(chan struct{})
+				go func() {
+					select {
+					case <-p.stop:
+						c.Close()
+					case <-done:
+					}
+				}()
+				defer close(done)
+				p.read(bufio.NewReaderSize(c, 8192))
+			}()
+		default:
+			c.Close()
+			p.drops.Add(1)
+		}
+	}
 }
+func (p *Pool) read(r io.Reader) {
+	var h [header]byte
+	for {
+		if n, err := io.ReadFull(r, h[:]); err != nil {
+			if n != 0 {
+				p.drops.Add(1)
+			}
+			return
+		}
+		size := int(le.Uint32(h[:]))
+		if size > maxPayload || h[20] < Raw || h[20] > Span {
+			p.drops.Add(1)
+			return
+		}
+		f := p.cache.Get().(*frame)
+		f.record = Record{Trace: ID(h[4:20]), Kind: h[20], Extra: [32]byte(h[21:])}
+		if cap(f.data) < size {
+			f.data = make([]byte, size)
+		}
+		f.data = f.data[:size]
+		if _, err := io.ReadFull(r, f.data); err != nil {
+			p.drops.Add(1)
+			p.cache.Put(f)
+			return
+		}
+		select {
+		case p.incoming <- f:
+		case <-p.stop:
+			return
+		}
+	}
+}
+func (p *Pool) Close() error   { close(p.stop); return p.listener.Close() }
+func (p *Pool) Capacity() int  { return p.slots }
+func (p *Pool) Available() int { return len(p.free) }
+func (p *Pool) Width() int     { return p.width }
+func (p *Pool) Drops() uint64  { return p.drops.Load() }
 
-// Next claims one record. Malformed metadata implies a broken producer.
-// Stop using this generation instead of exposing arbitrary memory.
 func (p *Pool) Next() (Record, bool, error) {
-	r, w := p.load(doneR), p.load(doneW)
-	var out Record
-	if w == r {
-		return out, false, nil
+	select {
+	case f := <-p.incoming:
+		defer p.cache.Put(f)
+		r, data := f.record, f.data
+		if len(data) > len(p.free)*p.width {
+			p.drops.Add(1)
+			return Record{}, false, nil
+		}
+		for len(data) > 0 {
+			last := len(p.free) - 1
+			i := p.free[last]
+			p.free = p.free[:last]
+			p.held[i] = true
+			n := min(len(data), p.width)
+			part := Part{i, uint32(n)}
+			copy(p.bytes(part), data[:n])
+			data = data[n:]
+			if r.First.Size == 0 {
+				r.First = part
+			} else {
+				r.More = append(r.More, part)
+			}
+		}
+		return r, true, nil
+	default:
+		return Record{}, false, nil
 	}
-	for i := uint64(0); i < w-r && i < uint64(p.slots); i++ {
-		off := p.descriptors + int((r+i)%uint64(2*p.slots))*descriptor
-		d := p.buf[off : off+descriptor]
-		id := ID(d[:16])
-		part := Part{Index: le.Uint32(d[24:]), Size: le.Uint32(d[20:])}
-		if (d[17]&1 == 1) != (i == 0) || int(part.Index) >= p.slots || int(part.Size) > p.width ||
-			(part.Size == 0 && d[17] != 3) || (i > 0 && (id != out.Trace || d[16] != out.Kind)) ||
-			(part.Size > 0 && p.held[part.Index]) {
-			return out, false, fmt.Errorf("corrupt descriptor at %d", r+i)
-		}
-		if part.Size > 0 {
-			p.held[part.Index] = true
-		}
-		if i == 0 {
-			out = Record{Trace: id, Kind: d[16], First: part, Extra: [32]byte(d[32:])}
-		} else {
-			out.More = append(out.More, part)
-		}
-		if d[17]&2 != 0 {
-			p.store(doneR, r+i+1)
-			return out, true, nil
-		}
-	}
-	return out, false, errors.New("unterminated record")
 }
 func (p *Pool) bytes(part Part) []byte {
-	start := p.data + int(part.Index)*p.width
+	start := int(part.Index) * p.width
 	return p.buf[start : start+int(part.Size)]
 }
-
-// Payload borrows a contiguous slot or assembles fragmented data lazily.
 func (p *Pool) Payload(r Record) []byte {
 	if len(r.More) == 0 {
 		return p.bytes(r.First)
 	}
-	v := make([]byte, 0, (1+len(r.More))*p.width)
+	v := make([]byte, 0, r.Count()*p.width)
 	v = append(v, p.bytes(r.First)...)
 	for _, part := range r.More {
 		v = append(v, p.bytes(part)...)
@@ -157,18 +205,15 @@ func (p *Pool) Release(r Record) {
 	if r.Count() == 0 {
 		return
 	}
-	w := p.load(freeW)
 	put := func(i uint32) {
 		if !p.held[i] {
 			panic("double release")
 		}
 		p.held[i] = false
-		le.PutUint32(p.buf[header+int(w%uint64(p.slots))*4:], i)
-		w++
+		p.free = append(p.free, i)
 	}
 	put(r.First.Index)
 	for _, part := range r.More {
 		put(part.Index)
 	}
-	p.store(freeW, w)
 }

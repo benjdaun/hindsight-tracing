@@ -1,7 +1,6 @@
 """The same dummy application runs in three roles. No agent RPCs here."""
 
 import asyncio
-import gc
 import os
 import time
 from contextlib import asynccontextmanager, nullcontext
@@ -55,38 +54,11 @@ if ENABLED and not direct:
 tracer = trace.get_tracer("checkout")
 
 
-pauses = [
-    {"collections": 0, "total_ns": 0, "max_ns": 0, "over_1ms": 0} for _ in range(3)
-]
-gc_start = 0
-
-
-def observe_gc(phase, info):
-    global gc_start
-    if phase == "start":
-        gc_start = time.perf_counter_ns()
-    else:
-        elapsed = time.perf_counter_ns() - gc_start
-        row = pauses[info["generation"]]
-        row["collections"] += 1
-        row["total_ns"] += elapsed
-        row["max_ns"] = max(row["max_ns"], elapsed)
-        row["over_1ms"] += int(elapsed > 1000000)
-
-
 @asynccontextmanager
 async def lifespan(app):
-    if os.getenv("GC_TUNE") == "1":
-        gc.collect()
-        gc.freeze()
-        gc.set_threshold(10000, 10, 10)
-    gc.callbacks.append(observe_gc)
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=3)) as session:
         app.state.http = session
-        try:
-            yield
-        finally:
-            gc.callbacks.remove(observe_gc)
+        yield
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -97,9 +69,13 @@ completed = dict.fromkeys(SCENARIOS, 0)
 
 @app.get("/metrics", response_class=PlainTextResponse)
 async def metrics():
-    return "# TYPE hindsight_requests_total counter\n" + "".join(
-        f'hindsight_requests_total{{scenario="{scenario}"}} {count}\n'
-        for scenario, count in completed.items()
+    return (
+        f"hindsight_client_dropped_total {client.pool.unavailable}\n"
+        + "# TYPE hindsight_requests_total counter\n"
+        + "".join(
+            f'hindsight_requests_total{{scenario="{scenario}"}} {count}\n'
+            for scenario, count in completed.items()
+        )
     )
 
 
@@ -108,7 +84,6 @@ async def health():
     identity = client.pool.identity
     return {
         "role": ROLE,
-        "gc": pauses,
         "tracing": ENABLED,
         "recorder": "direct" if direct else "otel",
         "head": HEAD,
@@ -238,6 +213,7 @@ async def micro(count: int = 1024):
     with client.trace():
         start = time.perf_counter_ns()
         successes = sum(client.tracepoint(payload) for _ in range(count))
-        client.flush()
+        if not client.flush():
+            successes = 0
         elapsed = time.perf_counter_ns() - start
     return {"count": count, "successes": successes, "mean_ns": elapsed / count}

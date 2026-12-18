@@ -85,7 +85,7 @@ mTLS streams to one coordinator. No per-agent Service is needed. Use
 
 | Directory | Responsibility |
 | --- | --- |
-| client | Python SDK, OTel adapter, automatic triggers and small C11 atomic writer |
+| client | Python SDK, OTel adapter, automatic triggers and nonblocking Unix socket writer |
 | demo | Three FastAPI roles with injected faults |
 | internal/pool | Go memory owner and buffer recycling |
 | internal/agent | Index, whole-trace LRU, admission, priority and weighted reporting |
@@ -94,7 +94,7 @@ mTLS streams to one coordinator. No per-agent Service is needed. Use
 | cmd | Go executable entry points and closed-loop load generator |
 | deploy, tests, bench | Infrastructure, acceptance tests and reproducible measurements |
 
-Read the [design](docs/design.md), [shared memory contract](docs/abi.md)
+Read the [design](docs/design.md), [socket protocol](docs/abi.md)
 and [OpenTelemetry guide](docs/opentelemetry.md). The demo defaults to the
 full SDK processor. Use `RECORDER=direct make demo` to try the alternative
 manual HTTP recorder. It supports string attributes, errors and W3C
@@ -102,7 +102,7 @@ propagation. Use the standard processor for existing OpenTelemetry APIs.
 
 ## Verification
 
-With Go 1.26, uv and a C compiler, run `make install`, `make test` and
+With Go 1.26 and uv, run `make install`, `make test` and
 `make lint`. With Docker running, `make resilience` deliberately stops and
 restarts selected demo services. `make quality` checks control latency,
 100 complete graphs and 10-second recall under load. `make bench` compares
@@ -121,8 +121,8 @@ Those are different measurements from end-to-end request time.
 
 ## Boundaries
 
-One GIL-enabled Python process per agent mapping. Each mapping defaults
-to 65,536 × 2 KiB slots. A missing or full agent drops records without
+Up to 64 connected worker threads per sidecar. Each agent defaults
+to 65,536 × 2 KiB slots. A missing or full agent can drop records without
 waiting for capacity. Collection is best effort. Eviction, a missed
 response breadcrumb, pod replacement or exporter failure can leave gaps.
 Retention is load-dependent. Trigger state lasts 30 seconds. Jaeger uses

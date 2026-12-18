@@ -5,7 +5,6 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 
-from . import _ring
 from . import pool as shared
 from .pool import BREADCRUMB, RAW, TRIGGER, Pool
 
@@ -48,8 +47,10 @@ class Client:
     def flush(self):
         r = self._request.get()
         if r and r.writer and r.process is shared._process:
-            _ring.flush(r.writer)
+            ok = r.writer.flush()
             r.writer = None
+            return ok
+        return True
 
     def tracepoint(self, payload: bytes, parent: bytes = b""):
         r = self._request.get()
@@ -61,9 +62,7 @@ class Client:
         if r.process is not shared._process:
             return False
         if r.writer is not None:
-            ok = _ring.append(r.writer, payload, parent)
-            if ok is not None:
-                return ok
+            return r.writer.append(payload, parent)
         return self.pool.publish(
             r.trace_id, RAW, payload, b"\0" * 8 + parent if parent else b""
         )

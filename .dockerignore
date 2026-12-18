@@ -6,7 +6,6 @@
 !internal/**
 !client/pyproject.toml
 !client/hindsight/*.py
-!client/native/*.c
 !demo/*.py
 !demo/requirements.txt
 !bench/*.go

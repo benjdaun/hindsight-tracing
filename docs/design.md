@@ -9,8 +9,8 @@ cluster after measuring Compose. Multi-cluster routing is out of scope.
 | Module | Owns | Calls |
 | --- | --- | --- |
 | client/hindsight | Python 3.12 SDK, sampler, span processor, trigger detectors, propagation | local pool only |
-| client/native | CPython buffer copy and release/acquire atomics | pool ABI |
-| internal/pool | Go mapping lifecycle, drain and recycle | pool ABI |
+| client/hindsight/pool.py | Nonblocking local IPC, raw event batching | Unix stream |
+| internal/pool | Go stream receiver, drain and recycle | pool ABI |
 | internal/agent | trace index, admission, eviction, late data, report scheduling | pool, stream and exporter |
 | internal/coordinator | connected agent sessions, graph traversal and retry | control/v1 bidirectional gRPC |
 | internal/report | decode selected records, annotate and export | OTLP/gRPC |
@@ -19,25 +19,15 @@ cluster after measuring Compose. Multi-cluster routing is out of scope.
 | bench and tests | load driver, correctness checks and comparison | public HTTP interfaces |
 | deploy | Compose and kind wiring | immutable app and Go images |
 
-One agent per app replica. One GIL-enabled CPython process per shared
-mapping, with async task context and threads. Scale replicas horizontally.
-The agent owns a new mapping and random generation ID on every startup.
-Clients reconnect after replacement. A nonblocking exclusive writer lease
-prevents competing producers. A missing or full mapping loses tracing data
-and must never block business requests.
+One agent per app replica. The agent generates a random instance ID
+on startup. Multiple Python workers connect over a private Unix socket.
 
 ## Data path
 
-Versioned little-endian Linux mmap on tmpfs. Separate cache lines for free
-and complete ring cursors. Go supplies free IDs and consumes committed
-descriptors. The client atomically publishes all fragments of a record
-together. A descriptor carries a 128-bit trace ID, record type, size and
-buffer reference or inline control metadata. One trace per buffer. Only
-the caller holding the buffer can write it. Queue indices are monotonic
-64-bit atomics. Neither side waits for space. A small C extension handles
-the memory ordering and copying, keeping instrumentation and policy in
-Python. Test the ABI across languages, including rollover, exhaustion,
-malformed input and restart. Start with 32 KiB slots, tune for fragmentation.
+The [local socket protocol](abi.md) uses length-prefixed frames and a
+bounded receiver queue. The Python client drops on backpressure. Only
+Go owns the trace storage. The default agent has 65,536 × 2 KiB slots.
+The Go soft memory limit includes that 128 MiB payload pool.
 
 Wrap the existing OTel sampler. Preserve sampled decisions and turn drops
 into RECORD_ONLY at every participating hop. Record completed spans via a

@@ -22,7 +22,7 @@ spec:
       terminationGracePeriodSeconds: 20
       volumes:
         - name: pool
-          emptyDir: {medium: Memory, sizeLimit: 320Mi}
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
         - name: credentials
           secret: {secretName: agent-tls, defaultMode: 0440}
       containers:
@@ -38,7 +38,6 @@ spec:
             - {name: SERVICE_NAME, value: "@ROLE@"}
             - {name: DOWNSTREAM, value: "@NEXT@"}
             - {name: HEAD_RATE, value: "0"}
-            - {name: GC_TUNE, value: "1"}
             - name: POD_NAME
               valueFrom: {fieldRef: {fieldPath: metadata.name}}
             - name: POD_UID
@@ -69,7 +68,7 @@ spec:
             - name: POD_UID
               valueFrom: {fieldRef: {fieldPath: metadata.uid}}
             - {name: TLS_DIR, value: /tls}
-            - {name: GOMEMLIMIT, value: 128MiB}
+            - {name: GOMEMLIMIT, value: 256MiB}
             - {name: GOMAXPROCS, value: "2"}
           resources:
             requests: {cpu: 50m, memory: 96Mi}

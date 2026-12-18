@@ -29,11 +29,11 @@ down:
 
 install:
 	uv venv --allow-existing --python 3.12 .venv
-	uv pip install -e ./client -r demo/requirements.txt pytest ruff grpcio-tools
+	uv pip install --only-binary :all: -e ./client -r demo/requirements.txt pytest ruff grpcio-tools
 
 test:
 	$(VENV)/python -m pytest -q client
-	go test -race -count=1 ./...
+	CGO_ENABLED=0 go test -count=1 ./...
 
 lint:
 	go vet ./...

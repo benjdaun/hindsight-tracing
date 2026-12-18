@@ -1,7 +1,7 @@
 # Using the Python SDK with existing instrumentation
 
-Install the local package with Python 3.12 and a C11 compiler. Each app
-process needs its own agent mapping. Configure the provider **before**
+Install the local package with Python 3.12. Workers share a private
+[socket directory](abi.md) with the Go agent. Configure the provider **before**
 loading auto-instrumentation. Keep existing tracer calls, service resources
 and W3C trace IDs.
 
@@ -74,6 +74,6 @@ upstream triggers add the following to the framework adapter.
   `sample(tid, wait_ms)` on dequeue. Category detectors use the previous
   window's frequency. Low-volume categories require adequate warmup.
 * Respect sensitive-data policies. All recorded attributes temporarily
-  live in shared memory and can be exported later. Avoid recording secrets
+  live in agent memory and can be exported later. Avoid recording secrets
   and personal data. Use metrics for unbiased counts and percentiles.
   The selected traces deliberately overrepresent failures.
