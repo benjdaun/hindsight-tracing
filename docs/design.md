@@ -1,0 +1,98 @@
+# Hindsight single-cluster design
+
+Based on *The Benefit of Hindsight* §§4–7 and Appendix A. Start with three
+FastAPI services in Compose. Move the same images to one isolated kind
+cluster after measuring Compose. Multi-cluster routing is out of scope.
+
+## Ownership and interfaces
+
+| Module | Owns | Calls |
+| --- | --- | --- |
+| client/hindsight | Python 3.12 SDK, sampler, span processor, trigger detectors, propagation | local pool only |
+| client/native | CPython buffer copy and release/acquire atomics | pool ABI |
+| internal/pool | Go mapping lifecycle, drain and recycle | pool ABI |
+| internal/agent | trace index, admission, eviction, late data, report scheduling | pool, stream and exporter |
+| internal/coordinator | connected agent sessions, graph traversal and retry | control/v1 bidirectional gRPC |
+| internal/report | decode selected records, annotate and export | OTLP/gRPC |
+| cmd/{agent,coordinator} | process configuration, health, metrics and lifecycle | Go modules |
+| demo | Python gateway → orders → inventory, synthetic faults and fan-out | SDK and HTTP |
+| bench and tests | load driver, correctness checks and comparison | public HTTP interfaces |
+| deploy | Compose and kind wiring | immutable app and Go images |
+
+One agent per app replica. One GIL-enabled CPython process per shared
+mapping, with async task context and threads. Scale replicas horizontally.
+The agent owns a new mapping and random generation ID on every startup.
+Clients reconnect after replacement. A nonblocking exclusive writer lease
+prevents competing producers. A missing or full mapping loses tracing data
+and must never block business requests.
+
+## Data path
+
+Versioned little-endian Linux mmap on tmpfs. Separate cache lines for free
+and complete ring cursors. Go supplies free IDs and consumes committed
+descriptors. The client atomically publishes all fragments of a record
+together. A descriptor carries a 128-bit trace ID, record type, size and
+buffer reference or inline control metadata. One trace per buffer. Only
+the caller holding the buffer can write it. Queue indices are monotonic
+64-bit atomics. Neither side waits for space. A small C extension handles
+the memory ordering and copying, keeping instrumentation and policy in
+Python. Test the ABI across languages, including rollover, exhaustion,
+malformed input and restart. Start with 32 KiB slots, tune for fragmentation.
+
+Wrap the existing OTel sampler. Preserve sampled decisions and turn drops
+into RECORD_ONLY at every participating hop. Record completed spans via a
+SpanProcessor, including attributes, events, links and parent IDs. Preserve
+W3C context. The SDK emits a head trigger for sampled requests. A separate
+processor exporting the same spans would duplicate them. The low-level
+API also accepts bytes. In-flight OTel spans that have not ended can be
+lost on app crash. Watch allocation and serialization cost.
+
+## Control and reporting
+
+Agents identify themselves by cluster and random instance ID. They dial a
+single coordinator using persistent bidirectional gRPC. No pod IP routing
+or Kubernetes API access. Request and response headers carry neighboring
+agent identities. Trust only internal hops. Strip external hints at ingress.
+An upstream timeout before a response can hide a downstream replica.
+Propagate active trigger state downstream. Send new breadcrumbs for a
+triggered trace even after export. Bound traversal memory, deduplicate
+cycles, and retry disconnected destinations within a deadline. No ordinary
+trace payload or breadcrumb goes to the coordinator.
+
+Keep whole local traces in LRU order. Recycle all unprotected buffers for
+a victim at 80% pressure. Trigger admission protects the primary and
+related IDs before async export. Remember triggered IDs after reporting.
+Use per-reason token buckets for local admission, weighted fair reporting,
+global and per-reason budgets and a common hash priority for group drops.
+Remote collection bypasses local admission. Bound queue sizes, metadata
+and retry age. Protect the app under downstream pressure. Completeness is
+best effort under loss. The exporter reads only triggered payloads, adds
+selection attributes and sends to a dedicated Collector → Jaeger pipeline.
+Expose Prometheus metrics, readiness and liveness. Limit demo listeners
+to localhost on the host. Production requires authenticated transport and
+restricted network access.
+
+## Acceptance protocol decided before implementation
+
+* Compare disabled tracing and Hindsight at 100% local recording and 1%
+  head sampling. Use the same three services, payload and HTTP stack.
+  Primary workload is closed loop, 16 concurrent users, a 10 ms simulated
+  inventory I/O, warmed connections, alternating runs, median of at least
+  five runs per mode. Require throughput loss and p99 increase each <5%,
+  zero unexpected HTTP errors. Also report zero-delay stress separately.
+  Report raw samples and run settings, including failures. No extrapolation
+  to production or claim of matching the paper's C implementation.
+* Measure the mean 32-byte low-level tracepoint cost in the Python
+  container (<1 µs, successful writes only). Separate OTel overhead from
+  this microbenchmark. Compare buffer sizes. Check CPU, RSS, buffer
+  utilization, drop counters and ≥10 s empirical retention under primary load.
+* Measure trigger-to-last-agent protection p99 <50 ms on the single host.
+  Check 100% complete triggered graphs under normal load via Jaeger.
+  At 0% head sampling verify no ordinary payload exports, exact span
+  identities and parent links, head/error/slow/lateral triggers, fan-out,
+  late records and eviction. Exercise collector outage, full pool,
+  disconnected coordinator, restarts and trigger storms separately.
+* Keep a commit for each milestone and measured iteration. Use local
+  kubeconfig isolation, load images into a dedicated kind cluster, test
+  replica routing and repeat demo assertions. Provide start, inspect,
+  rerun and teardown commands.
