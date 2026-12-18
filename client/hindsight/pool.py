@@ -6,15 +6,26 @@ import os
 import threading
 import time
 
-from ._ring import write
+from ._ring import write, writer
 
 RAW, OTLP, BREADCRUMB, TRIGGER = range(1, 5)
+
+
+_process = object()
+
+
+def _after_fork():
+    global _process
+    _process = object()
+
+
+os.register_at_fork(after_in_child=_after_fork)
 
 
 class Pool:
     def __init__(self, path="/run/hindsight/pool"):
         self.path = path
-        self._pid = os.getpid()
+        self._process = _process
         self._mapping = None
         self._inode = None
         self._retry = 0
@@ -46,11 +57,15 @@ class Pool:
             self._lock.release()
 
     def mapping(self):
-        if self._pid != os.getpid():
+        if self._process is not _process:
             return None
         if time.monotonic() >= self._retry:
             self.refresh()
         return self._mapping
+
+    def writer(self, trace_id):
+        m = self.mapping()
+        return writer(m, trace_id) if m is not None else None
 
     @property
     def identity(self):

@@ -169,7 +169,7 @@ async def collect(trace_id: str):
         if len(tid) != 16:
             raise ValueError
     except ValueError:
-        raise HTTPException(400, "invalid trace ID")
+        raise HTTPException(400, "invalid trace ID") from None
     return {"published": client.trigger("manual", tid)}
 
 
@@ -181,5 +181,6 @@ async def micro(count: int = 1024):
     with client.trace():
         start = time.perf_counter_ns()
         successes = sum(client.tracepoint(payload) for _ in range(count))
+        client.flush()
         elapsed = time.perf_counter_ns() - start
     return {"count": count, "successes": successes, "mean_ns": elapsed / count}

@@ -51,19 +51,40 @@ func (e *Exporter) decode(r pool.Record, data []byte) ([]*trace.ResourceSpans, e
 		}
 		return req.ResourceSpans, nil
 	}
-	id := make([]byte, 8)
-	rand.Read(id)
-	ts := binary.LittleEndian.Uint64(r.Extra[:8])
-	span := &trace.Span{Name: "hindsight.tracepoint", TraceId: r.Trace[:], SpanId: id, StartTimeUnixNano: ts, EndTimeUnixNano: ts + 1000,
-		Attributes: []*common.KeyValue{{Key: "hindsight.payload", Value: &common.AnyValue{Value: &common.AnyValue_BytesValue{BytesValue: data}}}}}
-	if !bytes.Equal(r.Extra[8:16], make([]byte, 8)) {
-		span.ParentSpanId = r.Extra[8:16]
+	var spans []*trace.Span
+	if r.Kind == pool.Packed {
+		for len(data) > 0 {
+			if len(data) < 20 {
+				return nil, fmt.Errorf("short event header")
+			}
+			size := int(binary.LittleEndian.Uint32(data))
+			if size > len(data)-20 {
+				return nil, fmt.Errorf("short event payload")
+			}
+			spans = append(spans, rawSpan(r.Trace, data[4:20], data[20:20+size]))
+			data = data[20+size:]
+		}
+	} else {
+		spans = []*trace.Span{rawSpan(r.Trace, r.Extra[:16], data)}
 	}
 	return []*trace.ResourceSpans{{
 		Resource:   &resource.Resource{Attributes: []*common.KeyValue{attr("service.name", e.service)}},
-		ScopeSpans: []*trace.ScopeSpans{{Spans: []*trace.Span{span}}},
+		ScopeSpans: []*trace.ScopeSpans{{Spans: spans}},
 	}}, nil
 }
+
+func rawSpan(tid pool.ID, meta, data []byte) *trace.Span {
+	id := make([]byte, 8)
+	rand.Read(id)
+	ts := binary.LittleEndian.Uint64(meta[:8])
+	span := &trace.Span{Name: "hindsight.tracepoint", TraceId: tid[:], SpanId: id, StartTimeUnixNano: ts, EndTimeUnixNano: ts + 1000,
+		Attributes: []*common.KeyValue{{Key: "hindsight.payload", Value: &common.AnyValue{Value: &common.AnyValue_BytesValue{BytesValue: data}}}}}
+	if binary.LittleEndian.Uint64(meta[8:16]) != 0 {
+		span.ParentSpanId = meta[8:16]
+	}
+	return span
+}
+
 func (e *Exporter) Export(ctx context.Context, b agent.Batch) error {
 	req := &collect.ExportTraceServiceRequest{}
 	reason := attr("hindsight.trigger.reason", b.Selection.Reason)

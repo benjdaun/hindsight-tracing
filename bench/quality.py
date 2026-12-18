@@ -101,7 +101,7 @@ def retention():
         assert proc.poll() is None
         assert not lookup(tid)
         at10 = states()
-        assert all(b["Exported"] == a["Exported"] for a, b in zip(old, at10)), (
+        assert all(b["Exported"] == a["Exported"] for a, b in zip(old, at10, strict=True)), (
             old,
             at10,
         )
@@ -114,7 +114,7 @@ def retention():
     latest = states()
     assert all(
         b["Dropped"] == a["Dropped"] and b["Failed"] == a["Failed"]
-        for a, b in zip(old, latest)
+        for a, b in zip(old, latest, strict=True)
     )
     return {"age_s": elapsed, "load": output, "states": latest}
 

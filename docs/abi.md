@@ -29,3 +29,12 @@ once. Insufficient space increments drops without publishing partial data.
 Only committed records are recoverable. An app crash between the two cursor
 stores can strand the reserved IDs until generation replacement. The agent
 never recycles a reporter's slots until the reporter returns ownership.
+
+Kind 5 packs raw events from the same active request into a slot. Each
+event is u32 payload length, u64 Unix nanoseconds, 8 parent bytes, then
+the payload. The producer reserves one complete descriptor per open slot
+(counter at offset 384) and releases that reservation at publication.
+Flush on rollover, explicit flush, local trigger or request end. Large
+events use the fragmented kind 1 path. A crash can lose the final
+unpublished slot of each open writer. Keep begin/end paired, preferably
+with the Python context manager.

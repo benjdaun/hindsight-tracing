@@ -18,6 +18,7 @@ const (
 	OTLP
 	Breadcrumb
 	Trigger
+	Packed
 )
 const (
 	header     = 4096

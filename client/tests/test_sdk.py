@@ -22,6 +22,9 @@ class Fake:
         self.records = []
         self.identity = identity
 
+    def writer(self, tid):
+        return None
+
     def publish(self, tid, kind, data=b"", extra=b""):
         self.records.append((tid, kind, data, extra))
         return True

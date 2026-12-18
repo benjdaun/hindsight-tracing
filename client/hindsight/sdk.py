@@ -5,6 +5,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 
+from . import _ring
+from . import pool as shared
 from .pool import BREADCRUMB, RAW, TRIGGER, Pool
 
 
@@ -12,6 +14,8 @@ from .pool import BREADCRUMB, RAW, TRIGGER, Pool
 class Request:
     trace_id: bytes
     reason: str = ""
+    writer: object = None
+    process: object = None
 
 
 class Client:
@@ -30,6 +34,7 @@ class Client:
         return self._request.get()
 
     def end(self, token):
+        self.flush()
         self._request.reset(token)
 
     @contextmanager
@@ -40,13 +45,27 @@ class Client:
         finally:
             self.end(token)
 
+    def flush(self):
+        r = self._request.get()
+        if r and r.writer and r.process is shared._process:
+            _ring.flush(r.writer)
+            r.writer = None
+
     def tracepoint(self, payload: bytes, parent: bytes = b""):
-        request = self.current
-        return bool(
-            request
-            and self.pool.publish(
-                request.trace_id, RAW, payload, b"\0" * 8 + parent if parent else b""
-            )
+        r = self._request.get()
+        if r is None:
+            return False
+        if r.writer is None:
+            r.writer = self.pool.writer(r.trace_id)
+            r.process = shared._process
+        if r.process is not shared._process:
+            return False
+        if r.writer is not None:
+            ok = _ring.append(r.writer, payload, parent)
+            if ok is not None:
+                return ok
+        return self.pool.publish(
+            r.trace_id, RAW, payload, b"\0" * 8 + parent if parent else b""
         )
 
     def breadcrumb(self, identity: bytes, trace_id=None):
@@ -76,6 +95,8 @@ class Client:
         group = tuple(dict.fromkeys(t for t in lateral if t != tid))
         if len(group) > 100 or any(len(t) != 16 for t in group):
             raise ValueError("expected at most 100 related trace IDs")
+        if request and request.trace_id == tid:
+            self.flush()
         accepted = self.pool.publish(tid, TRIGGER, b"".join(group), encoded)
         if accepted and request and request.trace_id == tid:
             request.reason = reason

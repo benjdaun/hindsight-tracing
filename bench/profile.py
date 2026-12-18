@@ -6,9 +6,9 @@ from statistics import median
 
 from hindsight import Client
 from hindsight.otel import HindsightPropagator, HindsightSampler, HindsightSpanProcessor
+from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.sampling import ALWAYS_OFF
-from opentelemetry.sdk.resources import Resource
 from opentelemetry.trace import SpanKind
 
 

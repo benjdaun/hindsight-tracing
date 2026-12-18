@@ -34,6 +34,7 @@ with tempfile.TemporaryDirectory(dir="/dev/shm") as root:
             struct.pack_into("<Q", mapping, 192, 0)
             struct.pack_into("<Q", mapping, 256, 0)
             ns.append(timeit.timeit(call, number=slots) * 1e9 / slots)
+            client.flush()
         return median(ns)
 
     with client.trace(tid):
