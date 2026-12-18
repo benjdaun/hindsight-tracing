@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hindsight-sidecar"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "opentelemetry-sdk==1.39.1",
+    "opentelemetry-exporter-otlp-proto-common==1.39.1",
+]
+
+[tool.setuptools]
+packages = ["hindsight"]
+
+[[tool.setuptools.ext-modules]]
+name = "hindsight._ring"
+sources = ["native/ring.c"]
+extra-compile-args = ["-std=c11", "-O3"]
