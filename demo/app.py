@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager, nullcontext
 
 import aiohttp
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from hindsight import Client, Pool
 from hindsight.detectors import TriggerSet
 from hindsight.direct import HTTPRecorder
@@ -90,6 +90,17 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+completed = dict.fromkeys(SCENARIOS, 0)
+
+
+@app.get("/metrics", response_class=PlainTextResponse)
+async def metrics():
+    return "# TYPE hindsight_requests_total counter\n" + "".join(
+        f'hindsight_requests_total{{scenario="{scenario}"}} {count}\n'
+        for scenario, count in completed.items()
+    )
 
 
 @app.get("/healthz")
@@ -197,6 +208,7 @@ async def demo(scenario: str, request: Request, delay: int = 10):
         tid = span.trace_id if direct else span.get_span_context().trace_id.to_bytes(16)
         with client.trace(tid):
             result = await checkout(scenario, delay, tid, span)
+            completed[scenario] += 1
             headers = {}
             if ROLE != "gateway":
                 propagator.inject_hints(headers)

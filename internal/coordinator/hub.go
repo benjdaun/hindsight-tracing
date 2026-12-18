@@ -27,6 +27,9 @@ const (
 )
 
 var (
+	routes      = promauto.NewCounter(prometheus.CounterOpts{Name: "hindsight_breadcrumb_routes_total", Help: "New destinations discovered via breadcrumbs."})
+	dispatched  = promauto.NewCounter(prometheus.CounterOpts{Name: "hindsight_dispatches_total", Help: "Selections queued on agent streams including retries."})
+	reports     = promauto.NewCounter(prometheus.CounterOpts{Name: "hindsight_agent_reports_total", Help: "Agent announcements including late breadcrumbs."})
 	connections = promauto.NewGauge(prometheus.GaugeOpts{Name: "hindsight_agents_connected", Help: "Live agent streams."})
 	traversals  = promauto.NewCounter(prometheus.CounterOpts{Name: "hindsight_traversals_total", Help: "Distinct triggered groups."})
 	abandoned   = promauto.NewCounter(prometheus.CounterOpts{Name: "hindsight_unreachable_total", Help: "Destinations not acknowledged before deadline."})
@@ -117,6 +120,7 @@ func (h *Hub) Connect(stream control.Control_ConnectServer) error {
 func (h *Hub) accept(id string, f *control.Frame, now time.Time) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	reports.Inc()
 	key := control.Key(f.Selection)
 	g := h.groups[key]
 	if g == nil {
@@ -158,6 +162,7 @@ func (h *Hub) accept(id string, f *control.Frame, now time.Time) {
 		if g.hops != nil && len(g.hops) < MaxAgents {
 			g.hops[dest] = hop{From: hex.EncodeToString([]byte(id)), To: hex.EncodeToString(neighbor)}
 		}
+		routes.Inc()
 		h.route(g, dest, delivery{deadline: now.Add(retryWindow)}, now)
 	}
 }
@@ -165,6 +170,7 @@ func (h *Hub) route(g *group, id string, d delivery, now time.Time) {
 	if s := h.agents[id]; s != nil {
 		select {
 		case s.send <- g.sel:
+			dispatched.Inc()
 			if edge, ok := g.hops[id]; ok && !edge.Sent {
 				edge.Sent = true
 				g.hops[id] = edge

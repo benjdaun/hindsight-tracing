@@ -1,0 +1,467 @@
+{
+  "uid": "hs-traces",
+  "title": "Hindsight · Trace collection",
+  "schemaVersion": 40,
+  "refresh": "5s",
+  "time": {
+    "from": "now-5m",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "links": [
+    {
+      "type": "link",
+      "title": "Recovery pipeline",
+      "url": "/d/hs-pipeline",
+      "includeVars": false,
+      "keepTime": true
+    },
+    {
+      "type": "link",
+      "title": "Jaeger traces",
+      "url": "http://127.0.0.1:16686",
+      "targetBlank": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Ordinary requests",
+      "description": "Normal scenario completions since gateway startup. Manual recovery can later select these.",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hindsight"
+      },
+      "targets": [
+        {
+          "expr": "sum(hindsight_requests_total{service=\"gateway\",scenario=\"normal\"})",
+          "legendFormat": "Ordinary requests",
+          "refId": "A",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "hindsight"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "orientation": "horizontal",
+        "graphMode": "none",
+        "displayMode": "gradient",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 2,
+      "title": "Head-sampled traces",
+      "description": "Nominal collections include the demo’s forced sampled requests.",
+      "type": "stat",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hindsight"
+      },
+      "targets": [
+        {
+          "expr": "sum(hindsight_gateway_traces_collected_total{reason=\"head\"})",
+          "legendFormat": "Head-sampled traces",
+          "refId": "A",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "hindsight"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "orientation": "horizontal",
+        "graphMode": "none",
+        "displayMode": "gradient",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "title": "Trigger-collected traces",
+      "description": "One acknowledged gateway server span per trace, including lateral recovery. All reasons except head.",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hindsight"
+      },
+      "targets": [
+        {
+          "expr": "sum(hindsight_gateway_traces_collected_total{reason!=\"head\"})",
+          "legendFormat": "Trigger-collected traces",
+          "refId": "A",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "hindsight"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "orientation": "horizontal",
+        "graphMode": "none",
+        "displayMode": "gradient",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 4,
+      "title": "Total collected",
+      "description": "Gateway traces accepted by the Collector since agent startup. Delivery to Jaeger is tracked separately.",
+      "type": "stat",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hindsight"
+      },
+      "targets": [
+        {
+          "expr": "sum(hindsight_gateway_traces_collected_total)",
+          "legendFormat": "Total collected",
+          "refId": "A",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "hindsight"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "orientation": "horizontal",
+        "graphMode": "none",
+        "displayMode": "gradient",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 5,
+      "title": "Collected traces by reason · since gateway agent start",
+      "description": "",
+      "type": "bargauge",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hindsight"
+      },
+      "targets": [
+        {
+          "expr": "sort_desc(sum by(reason) (hindsight_gateway_traces_collected_total))",
+          "legendFormat": "{{reason}}",
+          "refId": "A",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "hindsight"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "orientation": "horizontal",
+        "graphMode": "none",
+        "displayMode": "gradient",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 6,
+      "title": "Collection rate · traces per second",
+      "description": "",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hindsight"
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(hindsight_gateway_traces_collected_total{reason=\"head\"}[30s]))",
+          "legendFormat": "Head sampled",
+          "refId": "A",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "hindsight"
+          }
+        },
+        {
+          "expr": "sum(rate(hindsight_gateway_traces_collected_total{reason!=\"head\"}[30s]))",
+          "legendFormat": "Trigger collected",
+          "refId": "B",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "hindsight"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "Gateway requests per second",
+      "description": "",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hindsight"
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(hindsight_requests_total{service=\"gateway\",scenario=\"normal\"}[30s]))",
+          "legendFormat": "Ordinary",
+          "refId": "A",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "hindsight"
+          }
+        },
+        {
+          "expr": "sum(rate(hindsight_requests_total{service=\"gateway\",scenario!=\"normal\"}[30s]))",
+          "legendFormat": "Other scenarios",
+          "refId": "B",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "hindsight"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "Trigger collections per second by reason",
+      "description": "",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hindsight"
+      },
+      "targets": [
+        {
+          "expr": "sum by(reason) (rate(hindsight_gateway_traces_collected_total{reason!=\"head\"}[30s])) > 0",
+          "legendFormat": "{{reason}}",
+          "refId": "A",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "hindsight"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    }
+  ]
+}

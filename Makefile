@@ -25,7 +25,7 @@ flow:
 	$(PYTHON) demo/flow/server.py
 
 down:
-	docker compose --profile bench down -v
+	docker compose --profile bench --profile monitor down -v
 
 install:
 	uv venv --allow-existing --python 3.12 .venv
@@ -75,3 +75,7 @@ kind-status:
 
 kind-down:
 	deploy/kind/manage.sh down
+
+.PHONY: monitor
+monitor: up
+	docker compose --profile monitor up -d prometheus grafana traffic

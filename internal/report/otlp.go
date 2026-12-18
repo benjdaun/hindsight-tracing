@@ -8,6 +8,9 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
+	"slices"
 	"time"
 
 	"hindsight/internal/agent"
@@ -23,6 +26,36 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
+
+// Count the demo ingress span once, even when late records split a trace
+// across batches or several sidecars contribute to the same trace.
+var collected = promauto.NewCounterVec(prometheus.CounterOpts{
+	Name: "hindsight_gateway_traces_collected_total",
+	Help: "Gateway server spans acknowledged by the Collector by selection reason.",
+}, []string{"reason"})
+
+var reasons = []string{"head", "manual", "exception", "slow", "queue", "fanout", "after", "raw", "other"}
+
+func init() {
+	for _, reason := range reasons {
+		collected.WithLabelValues(reason)
+	}
+}
+
+func countGateway(req *collect.ExportTraceServiceRequest, reason string) {
+	if !slices.Contains(reasons, reason) {
+		reason = "other"
+	}
+	for _, rs := range req.ResourceSpans {
+		for _, scope := range rs.ScopeSpans {
+			for _, span := range scope.Spans {
+				if span.Name == "gateway" && span.Kind == trace.Span_SPAN_KIND_SERVER {
+					collected.WithLabelValues(reason).Inc()
+				}
+			}
+		}
+	}
+}
 
 type Exporter struct {
 	pool    *pool.Pool
@@ -137,7 +170,7 @@ func (e *Exporter) Export(ctx context.Context, b agent.Batch) error {
 			}
 			n := proto.Size(rs) + 8
 			if size > 0 && size+n > 3<<20 {
-				if err := e.send(ctx, req); err != nil {
+				if err := e.send(ctx, req, b.Selection.Reason); err != nil {
 					return err
 				}
 				req = &collect.ExportTraceServiceRequest{}
@@ -148,18 +181,19 @@ func (e *Exporter) Export(ctx context.Context, b agent.Batch) error {
 		}
 	}
 	if size > 0 {
-		return e.send(ctx, req)
+		return e.send(ctx, req, b.Selection.Reason)
 	}
 	return nil
 }
 
-func (e *Exporter) send(ctx context.Context, req *collect.ExportTraceServiceRequest) error {
+func (e *Exporter) send(ctx context.Context, req *collect.ExportTraceServiceRequest, reason string) error {
 	for delay := 50 * time.Millisecond; ; delay = min(2*delay, 500*time.Millisecond) {
 		resp, err := e.client.Export(ctx, req)
 		if err == nil {
 			if resp.GetPartialSuccess().GetRejectedSpans() != 0 {
 				return fmt.Errorf("collector rejected spans: %s", resp.GetPartialSuccess())
 			}
+			countGateway(req, reason)
 			return nil
 		}
 		switch status.Code(err) {

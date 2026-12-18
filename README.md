@@ -25,6 +25,29 @@ slow lookup, 5 for fan-out and 6 for a group of related requests. Use
 `make check` to rerun assertions. `make down` removes this Compose project,
 including its ephemeral traces.
 
+## Monitor the Compose demo in Grafana
+
+Run `make monitor` for the Compose stack, Prometheus, Grafana and continuous
+demo traffic. Grafana refreshes every five seconds with 30-second rate windows.
+
+- [Trace collection](http://127.0.0.1:13000/d/hs-traces/hindsight-c2b7-trace-collection)
+  counts ordinary requests separately from collected traces. The demo sends
+  17 normal, one explicitly head-sampled, one error and one slow request per
+  cycle. The normal head sampling rate stays at zero. Manual recovery can
+  collect a previously ordinary request.
+- [Recovery pipeline](http://127.0.0.1:13000/d/hs-pipeline/hindsight-c2b7-recovery-pipeline)
+  follows the three agents, coordinator, breadcrumb routing, Collector and
+  Jaeger. A trigger group can include multiple traces. Agent records can
+  contain multiple spans. Collector delivery metrics count spans.
+
+Totals start at each process restart. Collection counts one gateway server
+span on successful OTLP acknowledgment, including each related queue trace.
+The demo uses one gateway span per trace. A partial trace can still include
+that span. Unknown selection reasons share the other bucket.
+
+Use `docker compose --profile monitor stop traffic` before benchmarks.
+Run `make down` to remove the demo and monitoring stack.
+
 ## Watch a trace move through the system
 
 With Compose or kind running, run `make flow` and open the

@@ -99,3 +99,31 @@ services:
     pull_policy: never
     profiles: [tools]
     entrypoint: /load
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [monitor]
+    volumes:
+      - ./deploy/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["127.0.0.1:19095:9090"]
+  grafana:
+    image: grafana/grafana:11.6.5
+    profiles: [monitor]
+    depends_on: [prometheus]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /dashboards/traces.json
+    volumes:
+      - ./deploy/monitoring/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./deploy/monitoring/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./deploy/monitoring/panels:/dashboards:ro
+    ports: ["127.0.0.1:13000:3000"]
+  traffic:
+    image: hindsight-app:dev
+    pull_policy: never
+    profiles: [monitor]
+    entrypoint: [python, /traffic.py]
+    volumes: ["./demo/traffic.py:/traffic.py:ro"]
+    depends_on: [gateway]

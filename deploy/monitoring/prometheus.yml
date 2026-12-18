@@ -1,0 +1,27 @@
+global:
+  scrape_interval: 2s
+  scrape_timeout: 1s
+scrape_configs:
+  - job_name: app
+    fallback_scrape_protocol: PrometheusText0.0.4
+    static_configs:
+      - targets: [gateway:8000]
+        labels: {service: gateway}
+      - targets: [orders:8000]
+        labels: {service: orders}
+      - targets: [inventory:8000]
+        labels: {service: inventory}
+  - job_name: agent
+    static_configs:
+      - targets: [gateway-agent:9090]
+        labels: {service: gateway}
+      - targets: [orders-agent:9090]
+        labels: {service: orders}
+      - targets: [inventory-agent:9090]
+        labels: {service: inventory}
+  - job_name: coordinator
+    static_configs:
+      - targets: [coordinator:9090]
+  - job_name: collector
+    static_configs:
+      - targets: [collector:8888]
