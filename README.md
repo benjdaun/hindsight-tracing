@@ -97,8 +97,9 @@ mTLS streams to one coordinator. No per-agent Service is needed. Use
 | cmd | Go executable entry points and closed-loop load generator |
 | deploy, tests, bench | Infrastructure, acceptance tests and reproducible measurements |
 
-Read the [design](docs/design.md), [socket protocol](docs/abi.md)
-and [OpenTelemetry guide](docs/opentelemetry.md). The demo defaults to the
+Read the [design](docs/design.md), [socket protocol](docs/abi.md),
+[OpenTelemetry guide](docs/opentelemetry.md) and
+[SLO trigger proposal](docs/slo-triggers.md). The demo defaults to the
 full SDK processor. Use `RECORDER=direct make demo` to try the alternative
 manual HTTP recorder. It supports string attributes, errors and W3C
 propagation. Use the standard processor for existing OpenTelemetry APIs.
