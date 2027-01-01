@@ -86,6 +86,21 @@ mTLS streams to one coordinator. No per-agent Service is needed. Use
 
 ## Implementation
 
+```mermaid
+flowchart LR
+    subgraph Pod["Per-service pod / host (gateway, orders, inventory)"]
+        App["Python 3.12 app + Hindsight SDK"]
+        Agent["Go sidecar agent (12 MiB slot pool)"]
+        App -- "nonblocking Unix socket (pool.sock)" --> Agent
+    end
+    Coord["Go coordinator"]
+    Col["OTel Collector"]
+    Jaeger["Jaeger"]
+    Agent <-- "bidirectional gRPC (triggers & breadcrumbs)" --> Coord
+    Agent -- "OTLP/gRPC (selected traces only)" --> Col
+    Col --> Jaeger
+```
+
 | Directory | Responsibility |
 | --- | --- |
 | client | Python SDK, OTel adapter, automatic triggers and nonblocking Unix socket writer |
@@ -97,12 +112,15 @@ mTLS streams to one coordinator. No per-agent Service is needed. Use
 | cmd | Go executable entry points and closed-loop load generator |
 | deploy, tests, bench | Infrastructure, acceptance tests and reproducible measurements |
 
-Read the [design](docs/design.md), [socket protocol](docs/abi.md),
-[OpenTelemetry guide](docs/opentelemetry.md) and
-[SLO trigger proposal](docs/slo-triggers.md). The demo defaults to the
-full SDK processor. Use `RECORDER=direct make demo` to try the alternative
-manual HTTP recorder. It supports string attributes, errors and W3C
-propagation. Use the standard processor for existing OpenTelemetry APIs.
+Read the [documentation index](docs/README.md), including the
+[design](docs/design.md), [socket protocol](docs/abi.md),
+[OpenTelemetry guide](docs/opentelemetry.md),
+[configuration reference](docs/configuration.md), and
+[SLO trigger proposal](docs/proposals/slo-triggers.md). Run `make help` for a
+summary of common Make targets. The demo defaults to the full SDK processor.
+Use `RECORDER=direct make demo` to try the alternative manual HTTP recorder.
+It supports string attributes, errors and W3C propagation. Use the standard
+processor for existing OpenTelemetry APIs.
 
 The compact [direct HTTP comparison](bench/results/11-compact-direct.jsonl)
 met the original latency and throughput goals in five paired Compose trials
