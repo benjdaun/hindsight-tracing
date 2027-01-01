@@ -59,7 +59,7 @@ published dictionary. A span uses the configuration active at completion.
 
 ## Replace the fixed slow branch after exception handling
 
-In [HindsightSpanProcessor.on_end](../client/hindsight/otel.py), import
+In [HindsightSpanProcessor.on_end](../../client/hindsight/otel.py), import
 `SpanKind` from `opentelemetry.trace` and inject the predicate as
 `self.too_slow`. Keep AWS dependencies out of the tracing library.
 
@@ -70,7 +70,7 @@ elif span.kind == SpanKind.SERVER and self.too_slow(
     self.client.trigger("slow", tid)
 ```
 
-In [HTTPSpan.__exit__](../client/hindsight/direct.py), inject the same
+In [HTTPSpan.__exit__](../../client/hindsight/direct.py), inject the same
 predicate on the recorder.
 
 ```python
